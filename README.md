@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/WhiteEye-DL/.github/main/profile/assets/banner.png" width="100%" alt="WhiteEye"/>
-
 # 🧪 WhiteEye-DL_AI
 
 **데이터 검증 · 그래프 구축 · 기준 모델과 GNN 비교 실험**
