@@ -1,0 +1,9 @@
+# 기본 버전은 첫 회의에서 GPU 환경(Colab 등)에 맞춰 확정합니다.
+pandas
+polars
+numpy
+scikit-learn
+lightgbm
+torch
+torch_geometric
+pytest

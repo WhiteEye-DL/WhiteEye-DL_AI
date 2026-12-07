@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ipynb_checkpoints/
+*.egg-info/
+
+# 키 · 환경
+.env
+.env.*
+!.env.example
+
+# OS · 에디터
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# 데이터 (IBM AMLworld 등 원본은 커밋 금지 · 공유 드라이브로)
+data/raw/*
+data/interim/*
+data/processed/*
+!data/**/.gitkeep
+*.csv
+*.parquet
+*.feather
+*.pkl
+*.npz
+
+# 모델 · 실험 산출물
+checkpoints/
+models/*
+!models/.gitkeep
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.lgb
+runs/
+wandb/
+lightning_logs/
+outputs/
