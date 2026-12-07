@@ -9,7 +9,11 @@
 ```
 data/          원본·중간·가공 데이터 (커밋 안 함, 폴더만 유지)
 notebooks/     EDA · 실험 노트북
-src/whiteeye/  공통 코드 (전처리 · 그래프 구성 · 모델 · 평가)
+src/whiteeye/  공통 코드
+  data/        정제 · 시간순 분할 · 그래프 구성
+  baselines/   규칙 · LightGBM · MLP · 그래프 통계
+  models/      GraphSAGE · GAT · Temporal GNN
+  evaluate.py  공통 평가 코드 (하나만)
 configs/       실험 설정
 experiments/   실험 기록표 (EXP- 번호)
 models/        학습된 모델 (커밋 안 함)
@@ -43,4 +47,6 @@ pip install -r requirements.txt
 
 ## 🌿 브랜치 · PR
 
-`feat/` 기능 · 실험, `fix/` 버그, `docs/` 문서, `refactor/` 구조 정리, `data/` 데이터 처리 — 브랜치 이름대로 PR에 라벨이 자동으로 붙습니다.
+`feat/` 기능, `exp/` 실험, `fix/` 버그, `docs/` 문서, `refactor/` 구조 정리, `data/` 데이터 처리 — 브랜치 이름대로 PR에 라벨이 자동으로 붙습니다.
+
+`main`은 항상 돌아가는 상태, 작업은 `dev`로 PR을 보내 합칩니다 (리뷰 1명 이상).
