@@ -4,7 +4,7 @@
 
 **데이터 검증 · 그래프 구축 · 기준 모델과 GNN 비교 실험**
 
-![기간](https://img.shields.io/badge/%EA%B8%B0%EA%B0%84-2026.12.08%20~%2012.18-0A0A0A?style=flat-square) ![역할](https://img.shields.io/badge/%EB%8B%B4%EB%8B%B9-%EB%8D%B0%EC%9D%B4%ED%84%B0%20%C2%B7%20%EA%B8%B0%EC%A4%80%EB%AA%A8%EB%8D%B8%20%C2%B7%20GNN%20%C2%B7%20%EC%8B%9C%EA%B0%84%EB%AA%A8%EB%8D%B8%20%C2%B7%20XAI-FF5A4E?style=flat-square) ![branch](https://img.shields.io/badge/PR-dev%20%E2%86%90%20feat%2F%20exp%2F-6B6B6B?style=flat-square)
+![기간](https://img.shields.io/badge/%EA%B8%B0%EA%B0%84-2026.12.08%20~%2012.18-0A0A0A?style=flat-square) ![역할](https://img.shields.io/badge/%EB%8B%B4%EB%8B%B9-%EB%8D%B0%EC%9D%B4%ED%84%B0%20%C2%B7%20%EA%B8%B0%EC%A4%80%EB%AA%A8%EB%8D%B8%20%C2%B7%20GNN%20%C2%B7%20%EC%8B%9C%EA%B0%84%EB%AA%A8%EB%8D%B8%20%C2%B7%20XAI-FF5A4E?style=flat-square) ![branch](https://img.shields.io/badge/PR-main%20%E2%86%90%20feat%2F%20exp%2F-6B6B6B?style=flat-square)
 
 ![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white) ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=flat-square&logo=pytorch&logoColor=white) ![PyG](https://img.shields.io/badge/PyTorch%20Geometric-3C2179?style=flat-square&logo=pyg&logoColor=white) ![LightGBM](https://img.shields.io/badge/LightGBM-2E7D32?style=flat-square) ![Polars](https://img.shields.io/badge/Polars-CD792C?style=flat-square&logo=polars&logoColor=white)
 
@@ -96,13 +96,12 @@ pip install -r requirements.txt
 ## 🌿 브랜치 · PR
 
 ```text
-dev  ←  feat/이름/gnn-graphsage   기능
+main ←  feat/이름/gnn-graphsage   기능
      ←  exp/이름/EXP-12-sage-k10  실험
      ←  fix/ · docs/ · refactor/ · data/  (모두 종류/이름/내용)
-main ←  dev                       발표 전 등 안정된 시점에만
 ```
 
-- 기본 브랜치는 **`dev`**, `main` · `dev`는 **리뷰 승인 1명** 있어야 머지돼요.
+- 브랜치는 **`main` 하나**만 둬요. 작업 브랜치를 `main`에서 따서 PR로 합치고, **리뷰 승인 1명** 있어야 머지돼요.
 - 브랜치 앞부분대로 PR 라벨이 자동으로 붙어요 (`feat` → enhancement, `exp` → experiment …).
 - 커밋 예: `exp: EXP-12 GraphSAGE 이웃 샘플링 [10,5]`
 - 전체 규칙: [GitHub 컨벤션](https://github.com/WhiteEye-DL/.github/blob/main/CONTRIBUTING.md)
