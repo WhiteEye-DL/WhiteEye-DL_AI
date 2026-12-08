@@ -103,7 +103,7 @@ main ←  feat/gnn-graphsage   기능
 
 - 브랜치는 **`main` 하나**만 둬요. 작업 브랜치를 `main`에서 따서 PR로 합치고, **리뷰 승인 1명** 있어야 머지돼요.
 - 브랜치 앞부분대로 PR 라벨이 자동으로 붙어요 (`feat` → enhancement, `exp` → experiment …).
-- PR 제목은 **`종류/이름/내용`** — 예: `exp/seongjin/EXP-12 GraphSAGE 이웃 샘플링`
+- PR 제목은 **`[종류/이름] 내용`** — 예: `[exp/seongjin] EXP-12 GraphSAGE 이웃 샘플링`
 - 커밋 예: `exp: EXP-12 GraphSAGE 이웃 샘플링 [10,5]`
 - 전체 규칙: [GitHub 컨벤션](https://github.com/WhiteEye-DL/.github/blob/main/CONTRIBUTING.md)
 
