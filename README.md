@@ -8,7 +8,7 @@
 
 ![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white) ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=flat-square&logo=pytorch&logoColor=white) ![PyG](https://img.shields.io/badge/PyTorch%20Geometric-3C2179?style=flat-square&logo=pyg&logoColor=white) ![LightGBM](https://img.shields.io/badge/LightGBM-2E7D32?style=flat-square) ![Polars](https://img.shields.io/badge/Polars-CD792C?style=flat-square&logo=polars&logoColor=white)
 
-[프로젝트 안내](https://whiteeye-dl.github.io/) · [조직](https://github.com/WhiteEye-DL) · [BE](https://github.com/WhiteEye-DL/WhiteEye-DL_BE) · [FE](https://github.com/WhiteEye-DL/WhiteEye-DL_FE) · [실험 기록표](experiments/README.md)
+[모니터링 화면](https://whiteeye-six.vercel.app/) · [프로젝트 안내](https://whiteeye-dl.github.io/) · [조직](https://github.com/WhiteEye-DL) · [BE](https://github.com/WhiteEye-DL/WhiteEye-DL_BE) · [FE](https://github.com/WhiteEye-DL/WhiteEye-DL_FE) · [실험 기록표](experiments/README.md)
 
 </div>
 
