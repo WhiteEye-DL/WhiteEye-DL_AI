@@ -48,3 +48,10 @@ experiments:
   # 대조: 조기 종료 없이 400회 고정 (lgbm_relhist 가 29회에서 멈춰 groupw(400회)와 반복 수가 달랐음)
   lgbm_relhist_n400:        {model: lgbm, feature_set: relhist, loss: bce, params: {early_stopping_rounds: 100000}}
   lgbm_relhist_groupw_n400: {model: lgbm, feature_set: relhist, loss: bce, group_weight_power: 1.0, ungrouped_policy: unit, params: {early_stopping_rounds: 100000}}
+  # 원인 분석용 대조 (12/9 오전 · 모델 선택용 아님) — 한 가지씩만 바꿈
+  mlp_relhist_catmiss:      {model: mlp, feature_set: relhist, loss: bce, input: catmiss}          # 범주 one-hot + 결측 표시
+  lgbm_relhist_n400_impute: {model: lgbm, feature_set: relhist, loss: bce, impute: true, params: {early_stopping_rounds: 100000}}  # MLP 와 같은 입력
+  lgbm_relhist_n400_frac25: {model: lgbm, feature_set: relhist, loss: bce, train_frac: 0.25, params: {early_stopping_rounds: 100000}}
+  lgbm_relhist_n400_frac50: {model: lgbm, feature_set: relhist, loss: bce, train_frac: 0.5, params: {early_stopping_rounds: 100000}}
+  mlp_relhist_frac25:       {model: mlp, feature_set: relhist, loss: bce, train_frac: 0.25}
+  mlp_relhist_frac50:       {model: mlp, feature_set: relhist, loss: bce, train_frac: 0.5}

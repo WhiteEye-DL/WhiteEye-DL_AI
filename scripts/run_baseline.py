@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from whiteeye.baselines.losses import group_size_weights  # noqa: E402
 from whiteeye.baselines.models import (feature_sets, predict_lgbm, predict_torch, train_lgbm,  # noqa: E402
                                        train_torch)
-from whiteeye.baselines.sampling import label_limited_mask, negative_undersample, positive_resample  # noqa: E402
+from whiteeye.baselines.sampling import hash_unit, label_limited_mask, negative_undersample, positive_resample  # noqa: E402
 from whiteeye.evaluate import EvalConfig, evaluate, to_markdown  # noqa: E402
 from whiteeye.features.leakage import check_feature_names  # noqa: E402
 from whiteeye.features.loader import all_feature_columns, load_matrix  # noqa: E402
@@ -76,6 +76,33 @@ class Data:
         idx = [self.cols.index(c) for c in self.sets[fs]]
         return self.Xtr[:, idx], self.Xho[:, idx], self.Xva[:, idx], self.sets[fs]
 
+    CAT_COLS = ("payment_format_code", "payment_currency_code", "receiving_currency_code", "src_entity_type", "dst_entity_type")
+
+    def catmiss(self, fs):
+        """원인 분석용 입력: 범주 코드는 one-hot(Train 에 있던 값만), 결측이 있는 열은 결측 표시 열 추가.
+        기본 scaled() 는 범주 코드를 숫자로 log · 표준화하고 결측을 중앙값으로 채운다(정보 손실 가능)."""
+        key = ("catmiss", fs)
+        if key not in self._scalers:
+            Xtr_raw, Xho_raw, Xva_raw, cols = self.view(fs)
+            Str, Sho, Sva, _ = self.scaled(fs)
+            num = [j for j, c in enumerate(cols) if c not in self.CAT_COLS]
+            cats = [j for j, c in enumerate(cols) if c in self.CAT_COLS]
+            miss = [j for j in num if np.isnan(Xtr_raw[:, j]).any()]
+            vocab = {j: np.unique(Xtr_raw[:, j][~np.isnan(Xtr_raw[:, j])]) for j in cats}
+
+            def build(raw, sc):
+                parts = [sc[:, num]]
+                for j in cats:
+                    parts.append((raw[:, j:j + 1] == vocab[j][None, :]).astype(np.float32))
+                if miss:
+                    parts.append(np.isnan(raw[:, miss]).astype(np.float32))
+                return np.ascontiguousarray(np.concatenate(parts, axis=1))
+
+            names = ([cols[j] for j in num] + [f"{cols[j]}={int(v)}" for j in cats for v in vocab[j]]
+                     + [f"{cols[j]}_isna" for j in miss])
+            self._scalers[key] = (build(Xtr_raw, Str), build(Xho_raw, Sho), build(Xva_raw, Sva), names)
+        return self._scalers[key]
+
     def scaled(self, fs):
         if fs not in self._scalers:
             Xtr, Xho, Xva, cols = self.view(fs)
@@ -94,6 +121,8 @@ def run_one(name, spec, D: Data, dcfg, bcfg, ecfg: EvalConfig, out_root: Path, d
     rows = np.arange(len(ytr))
     if spec.get("pos_resample"):
         rows = positive_resample(ytr, float(spec["pos_resample"]), seed)
+    if spec.get("train_frac") is not None:  # 학습량 곡선(원인 분석용): 양성 · 음성 모두 같은 비율로 줄임(tx_id 해시, 고정)
+        rows = rows[hash_unit(D.tid_tr[rows], 7) < float(spec["train_frac"])]
     weight = None
     if spec.get("group_weight_power") is not None:
         weight = group_size_weights(ytr, D.gsize_tr, float(spec["group_weight_power"]), spec.get("ungrouped_policy", "unit"))
@@ -104,7 +133,8 @@ def run_one(name, spec, D: Data, dcfg, bcfg, ecfg: EvalConfig, out_root: Path, d
     log = lambda s: (print(s, flush=True), log_lines.append(s))  # noqa: E731
     t0 = time.perf_counter()
     if model == "lgbm":
-        Xtr, Xho, Xva, cols = D.view(fs)
+        # impute: MLP 와 같은 전처리(log · 표준화 · 결측 중앙값) 입력 — 트리에서 결측 정보가 얼마나 중요한지 확인용
+        Xtr, Xho, Xva, cols = D.scaled(fs) if spec.get("impute") else D.view(fs)
         params = {**bcfg["lgbm"], **spec.get("params", {}),
                   **{k: spec[k] for k in ("focal_alpha", "focal_gamma") if k in spec}}
         w = weight
@@ -124,7 +154,7 @@ def run_one(name, spec, D: Data, dcfg, bcfg, ecfg: EvalConfig, out_root: Path, d
                  "top_features": sorted(zip(cols, m.booster_.feature_importance("gain").tolist()),
                                         key=lambda x: -x[1])[:15]}
     else:
-        Xtr, Xho, Xva, cols = D.scaled(fs)
+        Xtr, Xho, Xva, cols = D.catmiss(fs) if spec.get("input") == "catmiss" else D.scaled(fs)
         cfg = {**bcfg[model], **{k: spec[k] for k in ("focal_alpha", "focal_gamma") if k in spec}}
         m = train_torch(Xtr[rows], ytr[rows], Xho, D.yho, cfg, seed, loss=spec["loss"],
                         weight=None if weight is None else weight[rows], mask=None if mask is None else mask[rows],
