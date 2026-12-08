@@ -96,15 +96,16 @@ pip install -r requirements.txt
 ## 🌿 브랜치 · PR
 
 ```text
-dev  ←  feat/gnn-graphsage   기능
-     ←  exp/EXP-12-sage-k10  실험
-     ←  fix/ · docs/ · refactor/ · data/
-main ←  dev                  발표 전 등 안정된 시점에만
+dev  ←  feat/이름/gnn-graphsage   기능
+     ←  exp/이름/EXP-12-sage-k10  실험
+     ←  fix/ · docs/ · refactor/ · data/  (모두 종류/이름/내용)
+main ←  dev                       발표 전 등 안정된 시점에만
 ```
 
 - 기본 브랜치는 **`dev`**, `main` · `dev`는 **리뷰 승인 1명** 있어야 머지돼요.
 - 브랜치 앞부분대로 PR 라벨이 자동으로 붙어요 (`feat` → enhancement, `exp` → experiment …).
 - 커밋 예: `exp: EXP-12 GraphSAGE 이웃 샘플링 [10,5]`
+- 전체 규칙: [GitHub 컨벤션](https://github.com/WhiteEye-DL/.github/blob/main/CONTRIBUTING.md)
 
 <div align="center">
 <sub>🐦‍⬛ 흰 눈은 먼저 알아챕니다 · WhiteEye-DL · iM Digital Banker Academy 딥러닝 프로젝트</sub>
