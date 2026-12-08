@@ -1,0 +1,50 @@
+# 기준 모델 · 손실 비교 실험 설정 (초안). 튜닝하지 않은 기본값 — 모델 간 공정 비교 · 실행 가능성 확인용.
+common:
+  seed: 42
+  env: A
+  train_neg_rate: 0.2          # Train 음성 줄이기(tx_id 해시, 재현 가능). 양성은 모두 사용
+  holdout_neg_rate: 0.2        # 내부 홀드아웃(조기 종료용)도 같은 비율로 줄임 → 홀드아웃 AP 는 Val AP 와 척도가 다름
+lgbm:
+  num_leaves: 63
+  learning_rate: 0.05
+  n_estimators: 400
+  early_stopping_rounds: 50
+  subsample: 0.8
+  subsample_freq: 1
+  colsample_bytree: 0.8
+  min_child_samples: 50
+mlp:
+  arch: mlp
+  hidden: [256, 128]
+  lr: 0.001
+  epochs: 12
+  patience: 3
+  batch_size: 4096
+  dropout: 0.1
+resmlp:
+  arch: resmlp
+  width: 128
+  blocks: 3
+  lr: 0.001
+  epochs: 12
+  patience: 3
+  batch_size: 4096
+  dropout: 0.1
+
+# 실험 목록: model(lgbm|mlp|resmlp) · feature_set(basic|relhist) · loss · 표본 옵션
+experiments:
+  lgbm_basic:            {model: lgbm,   feature_set: basic,   loss: bce}
+  lgbm_relhist:          {model: lgbm,   feature_set: relhist, loss: bce}
+  mlp_basic:             {model: mlp,    feature_set: basic,   loss: bce}
+  mlp_relhist:           {model: mlp,    feature_set: relhist, loss: bce}
+  resmlp_relhist:        {model: resmlp, feature_set: relhist, loss: bce}
+  # 손실 · 불균형 비교 (같은 모델 mlp_relhist 에서 한 가지씩만 바꿈)
+  mlp_relhist_wbce:      {model: mlp, feature_set: relhist, loss: weighted_bce}
+  mlp_relhist_focal:     {model: mlp, feature_set: relhist, loss: focal, focal_alpha: 0.25, focal_gamma: 2.0}
+  mlp_relhist_posx5:     {model: mlp, feature_set: relhist, loss: bce, pos_resample: 5.0}
+  mlp_relhist_groupw:    {model: mlp, feature_set: relhist, loss: bce, group_weight_power: 1.0, ungrouped_policy: unit}
+  mlp_relhist_label50:   {model: mlp, feature_set: relhist, loss: bce, label_known_frac: 0.5, label_hide_by: group}
+  lgbm_relhist_groupw:   {model: lgbm, feature_set: relhist, loss: bce, group_weight_power: 1.0, ungrouped_policy: unit}
+  # 대조: 조기 종료 없이 400회 고정 (lgbm_relhist 가 29회에서 멈춰 groupw(400회)와 반복 수가 달랐음)
+  lgbm_relhist_n400:        {model: lgbm, feature_set: relhist, loss: bce, params: {early_stopping_rounds: 100000}}
+  lgbm_relhist_groupw_n400: {model: lgbm, feature_set: relhist, loss: bce, group_weight_power: 1.0, ungrouped_policy: unit, params: {early_stopping_rounds: 100000}}

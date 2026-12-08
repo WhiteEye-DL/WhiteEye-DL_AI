@@ -42,3 +42,7 @@ runs/
 wandb/
 lightning_logs/
 outputs/
+
+# 개인 경로 · 파생 데이터 (커밋 금지)
+configs/paths.local.yaml
+data/derived/*

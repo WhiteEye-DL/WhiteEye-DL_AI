@@ -1,0 +1,205 @@
+"""기준 모델 · 손실 비교 실험 실행 (CPU 가능). Val 로만 평가하고 Test 는 읽지 않는다.
+
+학습: Train 앞 구간(마지막 N일 제외) · 조기 종료: Train 마지막 N일(내부 홀드아웃) · 평가: Val 전체
+결과: outputs/runs/<data_version>/<실험명>/{config.json, metrics.json, report.md, pred_val.parquet}
+      outputs/runs/<data_version>/summary.csv  (실험마다 한 줄 추가)
+
+사용: python scripts/run_baseline.py lgbm_basic lgbm_relhist ...     (configs/baselines.yaml 의 실험명)
+      python scripts/run_baseline.py --all
+"""
+from __future__ import annotations
+
+import argparse
+import gc
+import json
+import platform
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import polars as pl
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from whiteeye.baselines.losses import group_size_weights  # noqa: E402
+from whiteeye.baselines.models import (feature_sets, predict_lgbm, predict_torch, train_lgbm,  # noqa: E402
+                                       train_torch)
+from whiteeye.baselines.sampling import label_limited_mask, negative_undersample, positive_resample  # noqa: E402
+from whiteeye.evaluate import EvalConfig, evaluate, to_markdown  # noqa: E402
+from whiteeye.features.leakage import check_feature_names  # noqa: E402
+from whiteeye.features.loader import all_feature_columns, load_matrix  # noqa: E402
+from whiteeye.features.scaling import TrainOnlyScaler  # noqa: E402
+from whiteeye.utils import env_dir, load_config, root_dir, rss_mb, save_json, set_seed, work_dir  # noqa: E402
+
+
+class Data:
+    """한 번 읽어 여러 실험에 재사용. 특성 묶음별 열 인덱스로 잘라 쓴다."""
+
+    def __init__(self, dcfg, bcfg):
+        env = env_dir(bcfg["common"]["env"], dcfg)
+        self.cols = all_feature_columns(env)
+        bad = check_feature_names(self.cols)
+        if bad:
+            raise RuntimeError(f"금지 특성 {bad}")
+        self.sets = feature_sets(self.cols)
+        seed = bcfg["common"]["seed"]
+        X, m = load_matrix(env, ["train"], self.cols)
+        hold_days = dcfg["split"]["train_internal_holdout_days"]
+        last = int(m["day"].max())
+        is_ho = m["day"] > last - hold_days
+        y = m["is_laundering"].astype(np.int8)
+        tr_idx = np.flatnonzero(~is_ho)
+        ho_idx = np.flatnonzero(is_ho)
+        tr_idx = tr_idx[negative_undersample(y[tr_idx], m["tx_id"][tr_idx], bcfg["common"]["train_neg_rate"], seed)]
+        ho_idx = ho_idx[negative_undersample(y[ho_idx], m["tx_id"][ho_idx], bcfg["common"]["holdout_neg_rate"], seed + 1)]
+        self.Xtr, self.ytr, self.tid_tr = X[tr_idx], y[tr_idx], m["tx_id"][tr_idx]
+        self.Xho, self.yho = X[ho_idx], y[ho_idx]
+        self.split_info = {"train_days": [0, last - hold_days], "holdout_days": [last - hold_days + 1, last],
+                           "n_train": len(tr_idx), "pos_train": int(self.ytr.sum()),
+                           "n_holdout": len(ho_idx), "pos_holdout": int(self.yho.sum())}
+        del X, m
+        gc.collect()
+        self.Xva, mv = load_matrix(env, ["val"], self.cols)
+        ev = pl.read_parquet(work_dir(dcfg) / "eval_val.parquet")
+        if not np.array_equal(ev["tx_id"].to_numpy(), mv["tx_id"]):
+            raise RuntimeError("eval_val 과 특성 행 순서가 다름")
+        self.eval_val = ev
+        self.split_info.update(n_val=len(mv["tx_id"]), pos_val=int(mv["is_laundering"].sum()))
+        txg = pl.read_parquet(work_dir(dcfg) / "tx_groups.parquet")
+        g = pl.DataFrame({"tx_id": self.tid_tr.astype(np.uint32)}).join(txg, on="tx_id", how="left", maintain_order="left")
+        self.gsize_tr = g["group_size"].cast(pl.Float64).fill_null(np.nan).to_numpy()
+        self.gid_tr = g["group_id"].cast(pl.Float64).fill_null(-1).to_numpy()
+        self._scalers = {}
+        print("data:", json.dumps(self.split_info), f"RSS {rss_mb():.0f}MB", flush=True)
+
+    def view(self, fs):
+        idx = [self.cols.index(c) for c in self.sets[fs]]
+        return self.Xtr[:, idx], self.Xho[:, idx], self.Xva[:, idx], self.sets[fs]
+
+    def scaled(self, fs):
+        if fs not in self._scalers:
+            Xtr, Xho, Xva, cols = self.view(fs)
+            sc = TrainOnlyScaler().fit(Xtr)               # Train 으로만 적합
+            self._scalers[fs] = (sc.transform(Xtr), sc.transform(Xho), sc.transform(Xva), cols)
+        return self._scalers[fs]
+
+
+def run_one(name, spec, D: Data, dcfg, bcfg, ecfg: EvalConfig, out_root: Path, data_version: str,
+            model_seed: int | None = None):
+    seed = model_seed if model_seed is not None else bcfg["common"]["seed"]
+    set_seed(seed)
+    fs, model = spec["feature_set"], spec["model"]
+    timing = {}
+    ytr = D.ytr
+    rows = np.arange(len(ytr))
+    if spec.get("pos_resample"):
+        rows = positive_resample(ytr, float(spec["pos_resample"]), seed)
+    weight = None
+    if spec.get("group_weight_power") is not None:
+        weight = group_size_weights(ytr, D.gsize_tr, float(spec["group_weight_power"]), spec.get("ungrouped_policy", "unit"))
+    mask = None
+    if spec.get("label_known_frac") is not None:
+        mask = label_limited_mask(ytr, D.gid_tr, float(spec["label_known_frac"]), spec.get("label_hide_by", "group"), seed)
+    log_lines = []
+    log = lambda s: (print(s, flush=True), log_lines.append(s))  # noqa: E731
+    t0 = time.perf_counter()
+    if model == "lgbm":
+        Xtr, Xho, Xva, cols = D.view(fs)
+        params = {**bcfg["lgbm"], **spec.get("params", {}),
+                  **{k: spec[k] for k in ("focal_alpha", "focal_gamma") if k in spec}}
+        w = weight
+        Xt, yt = Xtr[rows], ytr[rows]
+        if mask is not None:  # LightGBM: 라벨 모르는 표본은 학습에서 제외(가중치 0 과 동일)
+            keep = mask[rows] > 0
+            Xt, yt = Xt[keep], yt[keep]
+            w = None if w is None else w[rows][keep]
+        elif w is not None:
+            w = w[rows]
+        m = train_lgbm(Xt, yt, Xho, D.yho, params, seed, weight=w, loss=spec["loss"], feature_names=cols, log=log)
+        timing["train_sec"] = round(time.perf_counter() - t0, 2)
+        t1 = time.perf_counter()
+        s = predict_lgbm(m, Xva)
+        timing["infer_val_sec"] = round(time.perf_counter() - t1, 2)
+        extra = {"best_iteration": int(m.best_iteration_),
+                 "top_features": sorted(zip(cols, m.booster_.feature_importance("gain").tolist()),
+                                        key=lambda x: -x[1])[:15]}
+    else:
+        Xtr, Xho, Xva, cols = D.scaled(fs)
+        cfg = {**bcfg[model], **{k: spec[k] for k in ("focal_alpha", "focal_gamma") if k in spec}}
+        m = train_torch(Xtr[rows], ytr[rows], Xho, D.yho, cfg, seed, loss=spec["loss"],
+                        weight=None if weight is None else weight[rows], mask=None if mask is None else mask[rows],
+                        device="cpu", log=log)
+        timing["train_sec"] = round(time.perf_counter() - t0, 2)
+        t1 = time.perf_counter()
+        s = predict_torch(m, Xva)
+        timing["infer_val_sec"] = round(time.perf_counter() - t1, 2)
+        extra = {"history": m.history, "n_params": int(sum(p.numel() for p in m.parameters()))}
+    timing["rss_mb"] = round(rss_mb(), 1)
+    meta = {"experiment": name, "spec": spec, "data_version": data_version, "seed": seed, "feature_set": fs,
+            "n_features": len(cols), "split": D.split_info, "eval_split": "val",
+            "platform": {"python": platform.python_version(), "machine": platform.machine(), "device": "cpu"},
+            "started": time.strftime("%Y-%m-%d %H:%M:%S")}
+    rep = evaluate(D.eval_val, s, ecfg, timing=timing, meta=meta)
+    od = out_root / name
+    od.mkdir(parents=True, exist_ok=True)
+    save_json({"spec": spec, "model_params": bcfg["lgbm"] if model == "lgbm" else bcfg[model], "common": bcfg["common"],
+               "features": cols, **meta}, od / "config.json")
+    save_json({**rep, "extra": extra}, od / "metrics.json")
+    pl.DataFrame({"tx_id": D.eval_val["tx_id"], "score": s}).write_parquet(od / "pred_val.parquet")
+    (od / "report.md").write_text(to_markdown(rep, f"{name} (Val, {data_version})") + "\n\n```\n" + "\n".join(log_lines) + "\n```\n",
+                                  "utf-8")
+    k = str(ecfg.k_default)
+    row = {"experiment": name, "model": model, "feature_set": fs, "loss": spec["loss"],
+           "variant": ",".join(f"{a}={b}" for a, b in spec.items() if a not in ("model", "feature_set", "loss")),
+           "AP": rep["average_precision"], f"R@{k}_daily": rep["at_k"][k]["daily"]["recall"],
+           f"P@{k}_daily": rep["at_k"][k]["daily"]["precision"], "R@100_daily": rep["at_k"]["100"]["daily"]["recall"],
+           "R@1000_daily": rep["at_k"]["1000"]["daily"]["recall"], "F1_valbest": rep["f1"]["f1"],
+           "group_discovery": rep["groups"].get("group_discovery_rate"),
+           "first_seen_group_discovery": rep["groups"].get("first_seen_groups", {}).get("rate"),
+           "ungrouped_recall": rep["groups"].get("ungrouped_positives", {}).get("recall"),
+           "train_sec": timing["train_sec"], "infer_val_sec": timing["infer_val_sec"], "seed": seed,
+           "data_version": data_version, "finished": time.strftime("%Y-%m-%d %H:%M:%S")}
+    fp = out_root / "summary.csv"
+    df = pl.DataFrame([row])
+    if fp.exists():
+        old = pl.read_csv(fp).filter(pl.col("experiment") != name)
+        df = pl.concat([old, df], how="diagonal_relaxed")
+    df.write_csv(fp)
+    print(f"== {name}: AP {row['AP']:.4f} R@{k}d {row[f'R@{k}_daily']:.4f} train {timing['train_sec']}s", flush=True)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("names", nargs="*")
+    ap.add_argument("--all", action="store_true")
+    ap.add_argument("--seeds", type=int, nargs="*", help="모델 시드만 바꿔 반복(데이터 표본은 common.seed 고정). 결과명에 _s<seed>")
+    a = ap.parse_args()
+    dcfg, bcfg = load_config("data"), load_config("baselines")
+    ecfg = EvalConfig.from_yaml(load_config("eval"))
+    if "val" not in ecfg.eval_splits or "test" in ecfg.eval_splits:
+        raise SystemExit("이 스크립트는 Val 평가 전용")
+    man = json.loads((work_dir(dcfg) / "data_manifest.json").read_text("utf-8"))
+    names = list(bcfg["experiments"]) if a.all else a.names
+    unknown = [n for n in names if n not in bcfg["experiments"]]
+    if unknown or not names:
+        raise SystemExit(f"실험명 확인: {unknown or '없음'}")
+    out_root = root_dir("outputs", dcfg) / "runs" / man["data_version"]
+    D = Data(dcfg, bcfg)
+    if a.seeds:
+        jobs = [(f"{n}_s{sd}", bcfg["experiments"][n], sd) for n in names for sd in a.seeds]
+    else:
+        jobs = [(n, bcfg["experiments"][n], None) for n in names]
+    for n, spec, sd in jobs:
+        try:
+            run_one(n, spec, D, dcfg, bcfg, ecfg, out_root, man["data_version"], model_seed=sd)
+        except Exception as e:  # 실패는 기록하고 다음 실험으로
+            import traceback
+            msg = traceback.format_exc()
+            print(f"!! {n} 실패: {e}\n{msg}", flush=True)
+            (out_root / n).mkdir(parents=True, exist_ok=True)
+            (out_root / n / "FAILED.txt").write_text(msg, "utf-8")
+        gc.collect()
+
+
+if __name__ == "__main__":
+    main()
