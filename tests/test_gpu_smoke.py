@@ -44,3 +44,14 @@ def test_gpu_helpers_on_cpu(tmp_path):
     req = tmp_path / "r.txt"
     req.write_text("pytest==0.0.1\nnot_a_pkg_xyz==1.0\n")
     assert {b["package"] for b in check_versions(req)} == {"pytest", "not_a_pkg_xyz"}
+
+
+def test_output_root_env_name(monkeypatch, tmp_path):
+    """문서 · 노트북 표기 WHITEEYE_OUTPUT_ROOT 가 실제로 outputs 루트를 바꾸는지 (Colab 체크포인트가 Drive 로 가야 함)."""
+    from whiteeye.utils import root_dir
+    monkeypatch.delenv("WHITEEYE_OUTPUTS_ROOT", raising=False)
+    monkeypatch.setenv("WHITEEYE_OUTPUT_ROOT", str(tmp_path / "o"))
+    assert root_dir("outputs") == tmp_path / "o"
+    monkeypatch.delenv("WHITEEYE_OUTPUT_ROOT")
+    monkeypatch.setenv("WHITEEYE_OUTPUTS_ROOT", str(tmp_path / "o2"))
+    assert root_dir("outputs") == tmp_path / "o2"

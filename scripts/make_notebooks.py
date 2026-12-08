@@ -17,10 +17,14 @@ NB = REPO / "notebooks"
 SETUP = r'''# ── 0. 공통 준비: 플랫폼 판별 · 저장소 · 설치 · 경로 ─────────────────────────────
 import os, sys, subprocess
 from pathlib import Path
+# ▶ 설정 — 필요하면 이 두 줄만 바꾼다
+os.environ.setdefault("WHITEEYE_SMOKE", "1")       # 1 = 작은 합성 데이터(데이터 · Drive 불필요), 0 = 실제 Train/Val
+BRANCH = "feat/common-data-eval"                    # 팀 합의 후 main 에 합쳐지면 "main"
 IN_COLAB = bool(os.environ.get("COLAB_RELEASE_TAG"))
 IN_KAGGLE = bool(os.environ.get("KAGGLE_KERNEL_RUN_TYPE"))
-BRANCH = "feat/common-data-eval"   # 원격에 올라가기 전에는 저장소 zip 을 올리고 WHITEEYE_REPO 로 경로 지정
-if IN_COLAB:
+SMOKE = os.environ["WHITEEYE_SMOKE"] == "1"
+USE_DRIVE = IN_COLAB and os.environ.get("WHITEEYE_USE_DRIVE", "0" if SMOKE else "1") == "1"   # 실제 데이터일 때만 Drive 연결
+if USE_DRIVE:
     from google.colab import drive
     drive.mount("/content/drive")
 if os.environ.get("WHITEEYE_REPO"):
@@ -35,13 +39,17 @@ if IN_COLAB or IN_KAGGLE:
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-r", str(REPO / "requirements-gpu.txt")], check=True)
 sys.path.insert(0, str(REPO / "src"))
 from whiteeye import gpu
-for k, v in gpu.default_roots().items():          # Drive · Kaggle 기본 경로(이미 설정돼 있으면 유지)
-    os.environ.setdefault(f"WHITEEYE_{k.upper()}_ROOT", v)
-OUT = Path(os.environ.get("WHITEEYE_OUTPUT_ROOT", REPO / "outputs")) / "gpu_runs"
-CKPT = Path(os.environ.get("WHITEEYE_OUTPUT_ROOT", REPO / "outputs")) / "checkpoints"
+ENV_NAME = {"source": "WHITEEYE_SOURCE_ROOT", "work": "WHITEEYE_WORK_ROOT", "outputs": "WHITEEYE_OUTPUT_ROOT"}
+if USE_DRIVE or IN_KAGGLE:
+    for k, v in gpu.default_roots().items():      # Drive · Kaggle 기본 경로(이미 설정돼 있으면 유지)
+        os.environ.setdefault(ENV_NAME[k], v)
+elif IN_COLAB:
+    os.environ.setdefault("WHITEEYE_OUTPUT_ROOT", "/content/outputs")   # 스모크: 세션 안에서만 보관
+from whiteeye.utils import root_dir
+OUT = root_dir("outputs") / "gpu_runs"            # Colab: Drive 에 저장 → 세션이 끊겨도 체크포인트 유지
+CKPT = root_dir("outputs") / "checkpoints"
 CKPT.mkdir(parents=True, exist_ok=True)
-SMOKE = os.environ.get("WHITEEYE_SMOKE", "1") == "1"   # 1 = 작은 합성 데이터로 빠르게, 0 = 실제 데이터
-print("REPO", REPO, "| OUT", OUT, "| SMOKE", SMOKE)
+print("REPO", REPO, "| OUT", OUT, "| SMOKE", SMOKE, "| DRIVE", USE_DRIVE)
 '''
 
 ENV = [

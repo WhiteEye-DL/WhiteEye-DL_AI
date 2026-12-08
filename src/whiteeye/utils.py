@@ -46,6 +46,8 @@ def root_dir(name: str, cfg: dict | None = None) -> Path:
     """name ∈ {source, work, outputs}."""
     cfg = cfg or load_config("data")
     env = os.environ.get(f"WHITEEYE_{name.upper()}_ROOT")
+    if name == "outputs":  # 문서 · 노트북의 표기(WHITEEYE_OUTPUT_ROOT)를 우선, 복수형도 허용
+        env = os.environ.get("WHITEEYE_OUTPUT_ROOT") or env
     return _abs(env or cfg["roots"][name])
 
 
