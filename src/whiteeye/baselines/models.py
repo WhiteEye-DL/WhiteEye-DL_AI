@@ -105,7 +105,7 @@ def train_torch(Xtr, ytr, Xho, yho, cfg: dict, seed: int = 42, loss: str = "bce"
         ck = torch.load(ckpt_path, map_location=dev, weights_only=False)
         model.load_state_dict(ck["model"]); opt.load_state_dict(ck["opt"])
         start_ep, best, best_state, bad, hist = ck["epoch"] + 1, ck["best"], ck["best_state"], ck["bad"], ck["hist"]
-        g.set_state(ck["gen"])
+        g.set_state(ck["gen"].cpu())  # map_location=cuda 로 읽으면 GPU 로 옮겨져 set_state 가 실패(Colab T4 에서 확인)
         log(f"  체크포인트에서 이어서 학습: epoch {start_ep}")
     bs = cfg.get("batch_size", 4096)
     for ep in range(start_ep, cfg.get("epochs", 10)):
