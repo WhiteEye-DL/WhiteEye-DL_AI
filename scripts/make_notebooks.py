@@ -54,7 +54,7 @@ print("REPO", REPO, "| OUT", OUT, "| SMOKE", SMOKE, "| DRIVE", USE_DRIVE)
 
 ENV = [
     ("md", "# GPU 00 — 환경 확인\n\nColab · Kaggle(T4)에서 **맨 먼저** 실행한다. 결과 JSON 의 `device` 가 `cuda` 일 때만 GPU 실행으로 기록한다.\n"
-           "(AI 작성 초안 · 로컬 CPU 에서만 실행 확인함)"),
+           "(AI 작성 초안 · 2026-12-09 Colab T4 에서 스모크(합성 데이터) 실행 확인, 실제 데이터 실행은 아직)"),
     ("code", SETUP),
     ("code", '''info = gpu.gpu_info()
 import torch, numpy, scipy, sklearn, pyarrow

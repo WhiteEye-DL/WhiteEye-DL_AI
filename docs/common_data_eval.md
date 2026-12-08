@@ -150,6 +150,9 @@ print(to_markdown(rep, "내 모델 (Val)"))
    `"0"`으로 쓰려면 먼저 Drive에 `MyDrive/WhiteEye/data/`를 만들고 1-1절의 `processed/`를 올려 둡니다.
    - 결과와 체크포인트는 `MyDrive/WhiteEye/outputs/{gpu_runs, checkpoints}`에 저장되므로 세션이 끊겨도 이어서 학습합니다.
 5. 결과 JSON의 `device`가 `cuda`일 때만 GPU에서 실행한 것으로 기록합니다.
+   - 2026-12-09 Colab T4(CUDA 13.0, torch 2.14.1, Python 3.13)에서 스모크 3개 모두 `device=cuda`로 통과했습니다. 버전 불일치는 0건이었습니다.
+   - 이 실행에서 GPU 체크포인트 재개 오류를 하나 찾아 고쳤습니다(커밋 e120e1a).
+   - 실제 Train/Val 데이터(`WHITEEYE_SMOKE="0"`)로는 아직 돌려 보지 않았습니다.
 6. Kaggle은 데이터셋을 `/kaggle/input/whiteeye-data`에 붙이면 같은 노트북이 동작합니다. Kaggle에서는 아직 확인하지 않았습니다.
 7. MEGA-PNA-lite는 기존 코드(전종문 담당)를 받은 뒤 같은 데이터와 평가기로 붙입니다. 재구현하지 않습니다.
 
