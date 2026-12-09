@@ -32,6 +32,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from .kb_laws import CHUNK_ID_RE, LawChunk, quote_in_chunk
 from .kb_registry import DEFAULT_REGISTRY, KBDoc, norm_article
 from .schema import CRITERIA, OPINION_LABELS, CaseFacts
 
@@ -172,10 +173,39 @@ def _criterion_constants(cid: int) -> dict[str, float]:
     return {k: float(v) for k, v in th.items()}
 
 
-def check_citations(cits: list[dict], res: Result, registry: dict[str, KBDoc]) -> None:
+def _article_matches(cited: str, chunk_article: str) -> bool:
+    """인용 조항이 조각의 조와 같은가. `제4조` 조각에 `제4조제1항`은 허용, `제4조의2`는 다른 조."""
+    a, b = norm_article(cited), norm_article(chunk_article)
+    return a.startswith(b) and (len(a) == len(b) or a[len(b)] == "제")
+
+
+def check_law_citation(c: dict, where: str, res: Result, laws: dict[str, LawChunk]) -> None:
+    """국내 법령 인용: doc_id = 지식베이스 조각 ID(laws.jsonl). 조 · 인용문을 조각 원문과 대조한다."""
+    doc_id = str(c.get("doc_id", ""))
+    ch = laws.get(doc_id)
+    if ch is None:
+        res.add("CITATION_UNKNOWN_DOC", where, f"지식베이스에 없는 조각 {doc_id!r}")
+        return
+    art = c.get("article")
+    if art and not _article_matches(str(art), ch.article):
+        res.add("CITATION_ARTICLE_MISMATCH", where, f"{doc_id} 는 {ch.article} 조각인데 {art!r} 로 인용")
+    q = c.get("quote")
+    if q and not quote_in_chunk(str(q), ch):
+        res.add("CITATION_QUOTE_MISMATCH", where, f"인용문이 {doc_id} 원문에 없음")
+
+
+def check_citations(cits: list[dict], res: Result, registry: dict[str, KBDoc],
+                    laws: dict[str, LawChunk] | None = None) -> None:
     for i, c in enumerate(cits):
         where = f"citations[{i}]"
-        doc = registry.get(str(c.get("doc_id", "")))
+        doc_id = str(c.get("doc_id", ""))
+        if laws is not None and CHUNK_ID_RE.match(doc_id):
+            check_law_citation(c, where, res, laws)
+            continue
+        doc = registry.get(doc_id)
+        if doc is not None and laws is not None and doc.jurisdiction == "KR":
+            res.add("CITATION_UNKNOWN_DOC", where, f"국내 법령은 지식베이스 조각 ID 로 인용(예: FTRA_Act-제4조-1): {doc_id!r}")
+            continue
         if doc is None:
             res.add("CITATION_UNKNOWN_DOC", where, f"등록되지 않은 문서 {c.get('doc_id')!r}")
             continue
@@ -191,7 +221,9 @@ def check_citations(cits: list[dict], res: Result, registry: dict[str, KBDoc]) -
 
 
 def validate_opinion(op: dict, facts: CaseFacts, registry: dict[str, KBDoc] | None = None,
-                     tx_pattern: str | None = r"\bTX-?\d+\b") -> Result:
+                     tx_pattern: str | None = r"\bTX-?\d+\b", laws: dict[str, LawChunk] | None = None) -> Result:
+    """laws(kb_laws.load_laws)를 주면 국내 법령 인용은 지식베이스 조각 ID 로만 받고 조 · 인용문을 원문과 대조한다.
+    주지 않으면 kb_registry 의 임시 목록(조항 단위)으로 확인한다."""
     registry = registry or DEFAULT_REGISTRY
     pat = re.compile(tx_pattern) if tx_pattern else None
     res = Result()
@@ -225,7 +257,7 @@ def validate_opinion(op: dict, facts: CaseFacts, registry: dict[str, KBDoc] | No
                         allowed_constants=_criterion_constants(cid), tx_pattern=pat)
     for i, t in enumerate(op["additional_checks"]):
         check_statement(str(t), [], facts, f"additional_checks[{i}]", res, tx_pattern=pat)
-    check_citations(op["citations"], res, registry)
+    check_citations(op["citations"], res, registry, laws)
     if not op["citations"]:
         res.add("NO_CITATION", "citations", "인용 근거 없음", severity="warning")
     return res
