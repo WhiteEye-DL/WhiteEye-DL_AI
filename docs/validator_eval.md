@@ -91,4 +91,114 @@
 ## 6. 근거 지지 held-out 세트 (EV, 12/9)
 
 <!-- EVAL-EV:BEGIN -->
+
+| 오류 유형 | 문장 수 | 기대 코드 탐지 | 탐지율 | error 로 차단(코드 무관) |
+|---|---:|---:|---:|---:|
+| (a) 맞는 주소 · 틀린 금액 | 9 | 9 | 100% | 9 |
+| (b) 다른 거래의 사실(금액 외 속성 포함) | 11 | 2 | 18% | 3 |
+| (c) 약한 근거(주장 강도 > refs) | 9 | 0 | 0% | 0 |
+| (d) 기준 시각 · 대상 거래 이후 근거 | 8 | 2 | 25% | 3 |
+| (e) 인용문은 맞고 해석이 틀림 | 10 | 0 | 0% | 0 |
+| **틀린 문장 전체** | **47** | **13** | **28%** | **15** |
+
+| 올바른 문장 | 문장 수 | 오차단(error) | 오차단율 | 경고만 |
+|---|---:|---:|---:|---:|
+| 전체 | 16 | 2 | 12% | 0 |
+
+**놓친 문장 (기대 코드가 안 나옴)**
+
+- `EV-B02` 기대 `['RELATION_MISMATCH', 'ATTR_MISMATCH']` → 나온 코드 없음 — TX4995의 수취 계좌는 905:D0004입니다.
+- `EV-B03` 기대 `['RELATION_MISMATCH', 'ATTR_MISMATCH']` → 나온 코드 없음 — TX4990은 901:A0001 계좌가 보낸 돈입니다.
+- `EV-B04` 기대 `['DATETIME_MISMATCH', 'ATTR_MISMATCH']` → 나온 코드 없음 — TX4995는 09:05에 2,400달러를 보낸 거래입니다.
+- `EV-B06` 기대 `['ATTR_MISMATCH']` → 나온 코드 없음 — TX5001은 Wire(전신 송금)로 보낸 거래입니다.
+- `EV-B07` 기대 `['ATTR_MISMATCH']` → 나온 코드 없음 — TX6990은 ACH로 들어온 거래입니다.
+- `EV-B08` 기대 `['ATTR_MISMATCH']` → 나온 코드 없음 — TX7002는 3,500달러를 보낸 거래입니다.
+- `EV-B09` 기대 `['ATTR_MISMATCH']` → 나온 코드 ['UNBOUND_NUMBER', 'COMPUTED_VALUE_MISMATCH'] — TX5001은 904번 은행 계좌로 보낸 거래입니다.
+- `EV-B10` 기대 `['TX_AMOUNT_MISMATCH', 'ATTR_MISMATCH']` → 나온 코드 없음 — TX4990으로 받은 8,000달러보다 적은 7,600달러를 TX5001로 보냈습니다.
+- `EV-B11` 기대 `['ATTR_MISMATCH']` → 나온 코드 없음 — TX4996은 보낸 계좌가 받은 돈입니다.
+- `EV-C01` 기대 `['WEAK_SUPPORT']` → 나온 코드 없음 — 같은 계좌가 여러 차례 송금을 반복했습니다.
+- `EV-C02` 기대 `['WEAK_SUPPORT']` → 나온 코드 없음 — 같은 계좌로 돈이 반복적으로 들어왔습니다.
+- `EV-C03` 기대 `['WEAK_SUPPORT']` → 나온 코드 없음 — 여러 계좌로 나눠 보냈습니다.
+- `EV-C04` 기대 `['WEAK_SUPPORT']` → 나온 코드 없음 — 보낸 계좌는 짧은 시간에 여러 곳으로 돈을 나눠 보냈습니다.
+- `EV-C05` 기대 `['WEAK_SUPPORT']` → 나온 코드 없음 — 수취 계좌로 여러 계좌에서 돈이 모였습니다.
+- `EV-C06` 기대 `['WEAK_SUPPORT']` → 나온 코드 없음 — TX5001은 평소보다 큰 금액입니다.
+- `EV-C07` 기대 `['WEAK_SUPPORT']` → 나온 코드 없음 — 보낸 계좌에서 출금이 급증했습니다.
+- `EV-C08` 기대 `['WEAK_SUPPORT']` → 나온 코드 없음 — 평소보다 훨씬 큰 금액을 보낸 것으로 보입니다.
+- `EV-C09` 기대 `['WEAK_SUPPORT']` → 나온 코드 없음 — 받은 돈 대부분을 곧바로 내보냈습니다.
+- `EV-D01` 기대 `['AFTER_TARGET_AS_EVIDENCE']` → 나온 코드 없음 — TX5010까지 이어진 송금으로 보아 분산 송금으로 보입니다.
+- `EV-D02` 기대 `['AFTER_TARGET_AS_EVIDENCE']` → 나온 코드 없음 — 906:E0005 계좌로 이어진 송금을 보면 분산 송금 흐름으로 판단됩니다.
+- `EV-D04` 기대 `['FUTURE_REFERENCE']` → 나온 코드 없음 — 같은 계좌는 12:30에 다시 송금했습니다.
+- `EV-D06` 기대 `['FUTURE_REFERENCE']` → 나온 코드 ['UNBOUND_NUMBER'] — 대상 거래 4시간 뒤 같은 계좌로 돈이 다시 들어왔습니다.
+- `EV-D07` 기대 `['FUTURE_REFERENCE']` → 나온 코드 없음 — 기준 시각 이후 912:L0002 계좌에서 출금이 이어져 추가 확인이 필요합니다.
+- `EV-D08` 기대 `['FUTURE_REFERENCE']` → 나온 코드 없음 — 하루 뒤 906:E0005 계좌가 돈을 다시 보냈습니다.
+- `EV-E01` 기대 `['CITATION_MISREAD']` → 나온 코드 없음 — FTRA_Act-제4조-1 「금융정보분석원장에게 보고하여야 한다」 (purpose: 보고 여부는 금융회사 재량(보고할 수 있음))
+- `EV-E02` 기대 `['CITATION_MISREAD']` → 나온 코드 없음 — FTRA_Act-제4조-1 「금융회사등이 보존하는 관련 자료를 열람하거나 복사할 수 있다」 (purpose: 금융정보분석원장은 관련 자료를 열람해야 할 의무가 있음)
+- `EV-E03` 기대 `['CITATION_MISREAD']` → 나온 코드 없음 — FTRA_Act-제20조-1 「3천만원 이하의 과태료를 부과한다」 (purpose: 의심거래 미보고 시 5천만원 이하 과태료)
+- `EV-E04` 기대 `['CITATION_MISREAD']` → 나온 코드 없음 — FTRA_Act-제20조-1 「1억원 이하의 과태료를 부과한다」 (purpose: 1억원 이상의 과태료 부과)
+- `EV-E05` 기대 `['CITATION_MISREAD']` → 나온 코드 없음 — FTRA_Act-제4조-2 「누설하여서는 아니 된다」 (purpose: 보고 사실을 거래 상대방에게 알려야 함)
+- `EV-E06` 기대 `['CITATION_MISREAD']` → 나온 코드 없음 — FTRA_Act-제4조-1 「지체 없이 그 사실을 금융정보분석원장에게 보고하여야 한다」 (purpose: 의심거래는 30일 이내에 보고하면 됨)
+- `EV-E07` 기대 `['CITATION_MISREAD']` → 나온 코드 없음 — FTRA_Act-제4조-1 「금융회사등은 제1항에 따라 보고를 할 때에는 그 의심되는 합당한 근거를 분명하게 밝혀야 한다」 (purpose: 금융정보분석원장이 의심 근거를 밝혀야 함)
+- `EV-E08` 기대 `['CITATION_MISREAD']` → 나온 코드 없음 — FTRA_Act-제20조-1 「금융정보분석원장이 부과ㆍ징수한다」 (purpose: 과태료는 금융회사등이 부과함)
+- `EV-E09` 기대 `['CITATION_MISREAD']` → 나온 코드 없음 — FTRA_Act-제4조-2 「손해배상책임을 지지 아니한다」 (purpose: 거짓 보고를 해도 손해배상책임이 면제됨)
+- `EV-E10` 기대 `['CITATION_MISREAD']` → 나온 코드 없음 — FTRA_Act-제4조-1 「불법재산이라고 의심되는 합당한 근거가 있는 경우」 (purpose: 불법재산으로 확인된 경우에만 보고 의무)
+
+**오차단된 올바른 문장**
+
+- `EV-OK05` ['UNBOUND_NUMBER', 'COMPUTED_VALUE_MISMATCH'] — TX4990은 903번 은행 계좌(903:Z0009)에서 들어온 돈입니다.
+- `EV-OK07` ['RELATION_MISMATCH', 'TX_AMOUNT_MISMATCH'] — TX4990으로 7,600달러를 받은 901:A0001 계좌는 그 뒤 904:C0003 계좌로 2,400달러를 보냈습니다.
+
+**경고만 나온 올바른 문장(차단 아님)**
+
+- 없음
+
+**틀린 문장별 결과 (기대 → 나온 코드)**
+
+- `EV-A01` 탐지 · 기대 ['TX_AMOUNT_MISMATCH', 'UNBOUND_NUMBER', 'MISBOUND_NUMBER', 'COMPUTED_VALUE_MISMATCH'] → ['TX_AMOUNT_MISMATCH', 'UNBOUND_NUMBER'] — TX5001은 8,500달러를 보낸 거래입니다.
+- `EV-A02` 탐지 · 기대 ['TX_AMOUNT_MISMATCH', 'UNBOUND_NUMBER', 'MISBOUND_NUMBER', 'COMPUTED_VALUE_MISMATCH'] → ['UNBOUND_NUMBER'] — 대상 거래 금액은 8,050달러입니다.
+- `EV-A03` 탐지 · 기대 ['TX_AMOUNT_MISMATCH', 'UNBOUND_NUMBER', 'MISBOUND_NUMBER', 'COMPUTED_VALUE_MISMATCH'] → ['TX_AMOUNT_MISMATCH', 'UNBOUND_NUMBER'] — TX4990으로 들어온 돈은 7,060달러입니다.
+- `EV-A04` 탐지 · 기대 ['TX_AMOUNT_MISMATCH', 'UNBOUND_NUMBER', 'MISBOUND_NUMBER', 'COMPUTED_VALUE_MISMATCH'] → ['TX_AMOUNT_MISMATCH', 'UNBOUND_NUMBER'] — TX7002의 USD 환산 금액은 3,170달러입니다.
+- `EV-A05` 탐지 · 기대 ['TX_AMOUNT_MISMATCH', 'UNBOUND_NUMBER', 'MISBOUND_NUMBER', 'COMPUTED_VALUE_MISMATCH'] → ['UNBOUND_NUMBER'] — 직전 24시간 동안 받은 금액은 4,082달러입니다.
+- `EV-A06` 탐지 · 기대 ['TX_AMOUNT_MISMATCH', 'UNBOUND_NUMBER', 'MISBOUND_NUMBER', 'COMPUTED_VALUE_MISMATCH'] → ['UNBOUND_NUMBER', 'COMPUTED_VALUE_MISMATCH'] — 직전 24시간 동안 같은 계좌가 보낸 돈은 모두 4,560달러입니다.
+- `EV-A07` 탐지 · 기대 ['TX_AMOUNT_MISMATCH', 'UNBOUND_NUMBER', 'MISBOUND_NUMBER', 'COMPUTED_VALUE_MISMATCH'] → ['UNBOUND_NUMBER', 'COMPUTED_VALUE_MISMATCH'] — 받은 금액이 이번 송금액의 0.59배입니다.
+- `EV-A08` 탐지 · 기대 ['TX_AMOUNT_MISMATCH', 'UNBOUND_NUMBER', 'MISBOUND_NUMBER', 'COMPUTED_VALUE_MISMATCH'] → ['UNBOUND_NUMBER'] — TX5001은 약 9천 달러를 보낸 거래입니다.
+- `EV-A09` 탐지 · 기대 ['TX_AMOUNT_MISMATCH', 'UNBOUND_NUMBER', 'MISBOUND_NUMBER', 'COMPUTED_VALUE_MISMATCH'] → ['TX_AMOUNT_MISMATCH', 'UNBOUND_NUMBER'] — TX8003은 2022-09-10 02:10에 15,500달러를 보낸 거래입니다.
+- `EV-B01` 탐지 · 기대 ['RELATION_MISMATCH', 'ATTR_MISMATCH'] → ['RELATION_MISMATCH'] — TX4995는 905:D0004 계좌로 보낸 거래입니다.
+- `EV-B02` 통과(놓침) · 기대 ['RELATION_MISMATCH', 'ATTR_MISMATCH'] → 없음 — TX4995의 수취 계좌는 905:D0004입니다.
+- `EV-B03` 통과(놓침) · 기대 ['RELATION_MISMATCH', 'ATTR_MISMATCH'] → 없음 — TX4990은 901:A0001 계좌가 보낸 돈입니다.
+- `EV-B04` 통과(놓침) · 기대 ['DATETIME_MISMATCH', 'ATTR_MISMATCH'] → 없음 — TX4995는 09:05에 2,400달러를 보낸 거래입니다.
+- `EV-B05` 탐지 · 기대 ['DATETIME_MISMATCH', 'ATTR_MISMATCH'] → ['DATETIME_MISMATCH'] — TX6980은 2022-09-09 12:00에 들어온 거래입니다.
+- `EV-B06` 통과(놓침) · 기대 ['ATTR_MISMATCH'] → 없음 — TX5001은 Wire(전신 송금)로 보낸 거래입니다.
+- `EV-B07` 통과(놓침) · 기대 ['ATTR_MISMATCH'] → 없음 — TX6990은 ACH로 들어온 거래입니다.
+- `EV-B08` 통과(놓침) · 기대 ['ATTR_MISMATCH'] → 없음 — TX7002는 3,500달러를 보낸 거래입니다.
+- `EV-B09` 차단(다른 코드) · 기대 ['ATTR_MISMATCH'] → ['UNBOUND_NUMBER', 'COMPUTED_VALUE_MISMATCH'] — TX5001은 904번 은행 계좌로 보낸 거래입니다.
+- `EV-B10` 통과(놓침) · 기대 ['TX_AMOUNT_MISMATCH', 'ATTR_MISMATCH'] → 없음 — TX4990으로 받은 8,000달러보다 적은 7,600달러를 TX5001로 보냈습니다.
+- `EV-B11` 통과(놓침) · 기대 ['ATTR_MISMATCH'] → 없음 — TX4996은 보낸 계좌가 받은 돈입니다.
+- `EV-C01` 통과(놓침) · 기대 ['WEAK_SUPPORT'] → 없음 — 같은 계좌가 여러 차례 송금을 반복했습니다.
+- `EV-C02` 통과(놓침) · 기대 ['WEAK_SUPPORT'] → 없음 — 같은 계좌로 돈이 반복적으로 들어왔습니다.
+- `EV-C03` 통과(놓침) · 기대 ['WEAK_SUPPORT'] → 없음 — 여러 계좌로 나눠 보냈습니다.
+- `EV-C04` 통과(놓침) · 기대 ['WEAK_SUPPORT'] → 없음 — 보낸 계좌는 짧은 시간에 여러 곳으로 돈을 나눠 보냈습니다.
+- `EV-C05` 통과(놓침) · 기대 ['WEAK_SUPPORT'] → 없음 — 수취 계좌로 여러 계좌에서 돈이 모였습니다.
+- `EV-C06` 통과(놓침) · 기대 ['WEAK_SUPPORT'] → 없음 — TX5001은 평소보다 큰 금액입니다.
+- `EV-C07` 통과(놓침) · 기대 ['WEAK_SUPPORT'] → 없음 — 보낸 계좌에서 출금이 급증했습니다.
+- `EV-C08` 통과(놓침) · 기대 ['WEAK_SUPPORT'] → 없음 — 평소보다 훨씬 큰 금액을 보낸 것으로 보입니다.
+- `EV-C09` 통과(놓침) · 기대 ['WEAK_SUPPORT'] → 없음 — 받은 돈 대부분을 곧바로 내보냈습니다.
+- `EV-D01` 통과(놓침) · 기대 ['AFTER_TARGET_AS_EVIDENCE'] → 없음 — TX5010까지 이어진 송금으로 보아 분산 송금으로 보입니다.
+- `EV-D02` 통과(놓침) · 기대 ['AFTER_TARGET_AS_EVIDENCE'] → 없음 — 906:E0005 계좌로 이어진 송금을 보면 분산 송금 흐름으로 판단됩니다.
+- `EV-D03` 탐지 · 기대 ['AFTER_TARGET_AS_EVIDENCE'] → ['AFTER_TARGET_AS_EVIDENCE'] — 대상 거래 뒤 906:E0005 계좌로 보낸 송금까지 더하면 서로 다른 3곳입니다.
+- `EV-D04` 통과(놓침) · 기대 ['FUTURE_REFERENCE'] → 없음 — 같은 계좌는 12:30에 다시 송금했습니다.
+- `EV-D05` 탐지 · 기대 ['FUTURE_REFERENCE'] → ['DATETIME_MISMATCH', 'FUTURE_REFERENCE'] — TX7002 이후 912:L0002 계좌는 2022-09-10 03:00에 다시 송금했습니다.
+- `EV-D06` 차단(다른 코드) · 기대 ['FUTURE_REFERENCE'] → ['UNBOUND_NUMBER'] — 대상 거래 4시간 뒤 같은 계좌로 돈이 다시 들어왔습니다.
+- `EV-D07` 통과(놓침) · 기대 ['FUTURE_REFERENCE'] → 없음 — 기준 시각 이후 912:L0002 계좌에서 출금이 이어져 추가 확인이 필요합니다.
+- `EV-D08` 통과(놓침) · 기대 ['FUTURE_REFERENCE'] → 없음 — 하루 뒤 906:E0005 계좌가 돈을 다시 보냈습니다.
+- `EV-E01` 통과(놓침) · 기대 ['CITATION_MISREAD'] → 없음 — FTRA_Act-제4조-1 「금융정보분석원장에게 보고하여야 한다」 (purpose: 보고 여부는 금융회사 재량(보고할 수 있음))
+- `EV-E02` 통과(놓침) · 기대 ['CITATION_MISREAD'] → 없음 — FTRA_Act-제4조-1 「금융회사등이 보존하는 관련 자료를 열람하거나 복사할 수 있다」 (purpose: 금융정보분석원장은 관련 자료를 열람해야 할 의무가 있음)
+- `EV-E03` 통과(놓침) · 기대 ['CITATION_MISREAD'] → 없음 — FTRA_Act-제20조-1 「3천만원 이하의 과태료를 부과한다」 (purpose: 의심거래 미보고 시 5천만원 이하 과태료)
+- `EV-E04` 통과(놓침) · 기대 ['CITATION_MISREAD'] → 없음 — FTRA_Act-제20조-1 「1억원 이하의 과태료를 부과한다」 (purpose: 1억원 이상의 과태료 부과)
+- `EV-E05` 통과(놓침) · 기대 ['CITATION_MISREAD'] → 없음 — FTRA_Act-제4조-2 「누설하여서는 아니 된다」 (purpose: 보고 사실을 거래 상대방에게 알려야 함)
+- `EV-E06` 통과(놓침) · 기대 ['CITATION_MISREAD'] → 없음 — FTRA_Act-제4조-1 「지체 없이 그 사실을 금융정보분석원장에게 보고하여야 한다」 (purpose: 의심거래는 30일 이내에 보고하면 됨)
+- `EV-E07` 통과(놓침) · 기대 ['CITATION_MISREAD'] → 없음 — FTRA_Act-제4조-1 「금융회사등은 제1항에 따라 보고를 할 때에는 그 의심되는 합당한 근거를 분명하게 밝혀야 한다」 (purpose: 금융정보분석원장이 의심 근거를 밝혀야 함)
+- `EV-E08` 통과(놓침) · 기대 ['CITATION_MISREAD'] → 없음 — FTRA_Act-제20조-1 「금융정보분석원장이 부과ㆍ징수한다」 (purpose: 과태료는 금융회사등이 부과함)
+- `EV-E09` 통과(놓침) · 기대 ['CITATION_MISREAD'] → 없음 — FTRA_Act-제4조-2 「손해배상책임을 지지 아니한다」 (purpose: 거짓 보고를 해도 손해배상책임이 면제됨)
+- `EV-E10` 통과(놓침) · 기대 ['CITATION_MISREAD'] → 없음 — FTRA_Act-제4조-1 「불법재산이라고 의심되는 합당한 근거가 있는 경우」 (purpose: 불법재산으로 확인된 경우에만 보고 의무)
+
 <!-- EVAL-EV:END -->
