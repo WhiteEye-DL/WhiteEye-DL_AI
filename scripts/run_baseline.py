@@ -153,6 +153,12 @@ def run_one(name, spec, D: Data, dcfg, bcfg, ecfg: EvalConfig, out_root: Path, d
     if model == "lgbm":
         # impute: MLP 와 같은 전처리(log · 표준화 · 결측 중앙값) 입력 — 트리에서 결측 정보가 얼마나 중요한지 확인용
         Xtr, Xho, Xva, cols = D.scaled(fs) if spec.get("impute") else D.view(fs)
+        if spec.get("drop_cols"):  # 원인 · 개선 실험: 지정한 열만 뺀다(없는 이름이면 오류)
+            miss = [c for c in spec["drop_cols"] if c not in cols]
+            if miss:
+                raise ValueError(f"drop_cols 에 없는 열: {miss}")
+            keep_idx = [i for i, c in enumerate(cols) if c not in set(spec["drop_cols"])]
+            Xtr, Xho, Xva, cols = Xtr[:, keep_idx], Xho[:, keep_idx], Xva[:, keep_idx], [cols[i] for i in keep_idx]
         params = {**bcfg["lgbm"], **spec.get("params", {}),
                   **{k: spec[k] for k in ("focal_alpha", "focal_gamma") if k in spec}}
         w = weight
@@ -168,7 +174,9 @@ def run_one(name, spec, D: Data, dcfg, bcfg, ecfg: EvalConfig, out_root: Path, d
         t1 = time.perf_counter()
         s = predict_lgbm(m, Xva)
         timing["infer_val_sec"] = round(time.perf_counter() - t1, 2)
+        from sklearn.metrics import average_precision_score
         extra = {"best_iteration": int(m.best_iteration_),
+                 "holdout_ap_0906": float(average_precision_score(D.yho, predict_lgbm(m, Xho))),  # 설정 선택은 이 값으로
                  "top_features": sorted(zip(cols, m.booster_.feature_importance("gain").tolist()),
                                         key=lambda x: -x[1])[:15]}
     else:
