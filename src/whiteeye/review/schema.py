@@ -17,7 +17,8 @@ from typing import Any
 
 # BE whiteeye_be/contracts.py TXN_COLUMNS 와 같은 이름
 TX_FIELDS = ("tx_id", "timestamp", "sender", "receiver", "amount_paid", "payment_currency",
-             "amount_received", "receiving_currency", "payment_format")
+             "amount_received", "receiving_currency", "payment_format", "amount_usd")
+TX_AMOUNT_FIELDS = ("amount_paid", "amount_received", "amount_usd")
 FORBIDDEN_KEYS = {"true_label", "is_laundering", "split", "pattern_id", "group_id", "pattern_type"}
 
 # 심사 기준 정의 — 수치는 팀이 정한 조건이며 법령 · 감독 기준이 아니다.
@@ -30,7 +31,12 @@ CRITERIA: dict[int, dict[str, Any]] = {
     5: {"name": "여러 계좌에서 모임", "status": "제안(합의 전)", "thresholds": {"window_hours": 24, "min_senders": 3}},
 }
 
-OPINION_LABELS = ("추가 검토 권고", "우선 검토 권고", "판단 보류", "특이사항 없음")
+OPINION_LABELS = ("추가 검토 권고", "우선 검토 권고", "판단 보류", "특이사항 없음")   # 옛 형식 `opinion`
+# spec INTERFACE §3 `ai_recommendation`: AI 권고일 뿐 담당자 결정이 아니다. AI 는 제외를 권고하지 않는다.
+AI_RECOMMENDATIONS = ("recommend_priority_review", "recommend_investigation")
+# 담당자 결정 값(BE POST /api/reviews `opinion`) — AI 출력에 나오면 역할 혼동
+REVIEWER_DECISIONS = ("priority_report", "investigate", "exclude", "우선 보고 검토", "우선 보고", "추가 조사", "제외",
+                      "보고 대상", "보고 결정", "보고 완료")
 
 
 @dataclass(frozen=True)
@@ -44,12 +50,22 @@ class TxFact:
     amount_received: float
     receiving_currency: str
     payment_format: str
+    amount_usd: float | None = None   # spec CaseFacts target 의 USD 환산값(있으면)
+
+    @property
+    def ts(self) -> str:
+        """비교용 시각 "YYYY-MM-DD HH:MM" (spec 의 "T" 구분자 · 초 제거)."""
+        return norm_ts(self.timestamp)
+
+
+def norm_ts(t: str | None) -> str:
+    return (t or "").replace("T", " ")[:16]
 
 
 @dataclass(frozen=True)
 class CriterionResult:
     id: int
-    met: bool
+    met: bool | None          # None = 판단 불가(예: 이력 부족, spec CaseFacts `met: null`)
     values: dict[str, float] = field(default_factory=dict)       # 예: {"n_receivers": 4}
     evidence_tx_ids: tuple[str, ...] = ()
 
@@ -57,7 +73,11 @@ class CriterionResult:
 @dataclass(frozen=True)
 class RelatedTx:
     tx: TxFact
-    relation: str             # "direct" | "2-hop"
+    relation: str             # "direct" | "2-hop" 또는 spec 의 설명 문장
+    after_target: bool | None = None   # None 이면 대상 거래 시각과 비교해 정한다
+    hop: int | None = None
+    direction: str | None = None
+    method: str | None = None
 
 
 @dataclass
@@ -70,6 +90,10 @@ class CaseFacts:
     criteria: list[CriterionResult] = field(default_factory=list)
     related: list[RelatedTx] = field(default_factory=list)
     aggregates: dict[str, float] = field(default_factory=dict)
+    as_of: str | None = None          # spec visible_until. 없으면 대상 거래 시각을 기준으로 본다(cutoff)
+    unknowns: list[str] = field(default_factory=list)
+    model_run_id: str | None = None
+    criteria_version: str | None = None
 
     def __post_init__(self):
         bad = FORBIDDEN_KEYS & set(self.aggregates)
@@ -81,6 +105,44 @@ class CaseFacts:
         for c in self.criteria:
             if c.id not in CRITERIA:
                 raise ValueError(f"알 수 없는 심사 기준 {c.id}")
+
+    # ------------------------------------------------------------------ spec JSON
+    @classmethod
+    def from_dict(cls, d: dict) -> "CaseFacts":
+        """spec INTERFACE §2 CaseFacts JSON → CaseFacts. 모르는 키는 무시(정답 라벨 키는 거부)."""
+        bad = FORBIDDEN_KEYS & (set(d) | set(d.get("target", {})))
+        if bad:
+            raise ValueError(f"CaseFacts 에 넣으면 안 되는 값: {sorted(bad)}")
+
+        def tx(x: dict) -> TxFact:
+            return TxFact(**{k: x.get(k) for k in TX_FIELDS if k in x or k != "amount_usd"})
+
+        return cls(
+            case_id=d["case_id"], target=tx(d["target"]),
+            day=d.get("day") or norm_ts(d.get("tx_time") or d["target"]["timestamp"])[:10],
+            score=d.get("score"), rank_in_day=d.get("rank_in_day"),
+            criteria=[CriterionResult(int(c["id"]), c.get("met"), dict(c.get("values", {})),
+                                      tuple(c.get("evidence_tx_ids", ()))) for c in d.get("criteria", [])],
+            related=[RelatedTx(tx(r["tx"]), r.get("relation", ""), r.get("after_target"), r.get("hop"),
+                               r.get("direction"), r.get("method")) for r in d.get("related", [])],
+            aggregates=dict(d.get("aggregates", {})), as_of=d.get("as_of"), unknowns=list(d.get("unknowns", [])),
+            model_run_id=d.get("model_run_id"), criteria_version=d.get("criteria_version"))
+
+    # ------------------------------------------------------------------ 시각
+    @property
+    def tx_time(self) -> str:
+        return self.target.ts
+
+    @property
+    def cutoff(self) -> str:
+        """이 시각 이후 거래 · 사건은 의견에 쓸 수 없다: as_of(visible_until). 없으면 대상 거래 시각."""
+        return norm_ts(self.as_of) if self.as_of else self.target.ts
+
+    def is_after_target(self, tx_id: str) -> bool:
+        r = next((r for r in self.related if r.tx.tx_id == tx_id), None)
+        if r is None:
+            return False
+        return r.after_target if r.after_target is not None else r.tx.ts > self.target.ts
 
     # ------------------------------------------------------------------ 조회
     def txs(self) -> dict[str, TxFact]:

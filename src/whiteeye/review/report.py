@@ -5,6 +5,7 @@
 - 공식 서식(보고감독규정 별지 제1호)이 아닌 **모의 양식**이며 실제 금융정보분석원 제출에 쓰지 않는다.
 - 사실 항목(1~4, 6)은 CaseFacts 에서 프로그램이 채운다. 서술(5 의 근거 문장 · 추가 확인 사항)만 사람 또는 LLM 이 쓰고,
   그 서술은 validate.check_statement 로 검증한다.
+- 초안 채점(고정 템플릿 · LLM 초안 · RAG 초안 비교 지표)은 report_eval.score_report_draft (docs/report_draft_study.md).
 - 업무규정 제82조 제2항: 보고 여부 검토자 · 보고책임자는 보고서 작성자가 될 수 없다(소규모 예외) → 작성자와 검토자가
   같으면 오류로 표시한다.
 """
@@ -13,14 +14,14 @@ from __future__ import annotations
 import re
 
 from .schema import CRITERIA, CaseFacts
-from .validate import Result, check_statement
+from .validate import TX_PATTERN_DEFAULT, Result, check_statement
 
 DISCLAIMER = "모의 양식 — 공식 서식이 아니며 실제 금융정보분석원 보고에 사용하지 않음. AI 초안은 담당자 검토 전 참고 자료임."
 
 
 def build_report(facts: CaseFacts, narrative: list[dict] | None = None, extra_checks: list[str] | None = None,
                  author: str = "", reviewer: str = "", institution: str = "(모의) WhiteEye 시연 기관",
-                 tx_pattern: str | None = r"\bTX-?\d+\b") -> tuple[dict, Result]:
+                 tx_pattern: str | None = TX_PATTERN_DEFAULT) -> tuple[dict, Result]:
     """narrative: [{"text": ..., "refs": [...]}] — 의심 근거 서술. 반환: (보고서 dict, 검증 결과)."""
     t = facts.target
     met = [c for c in facts.criteria if c.met]
@@ -29,7 +30,7 @@ def build_report(facts: CaseFacts, narrative: list[dict] | None = None, extra_ch
     for i, s in enumerate(narrative or []):
         check_statement(str(s.get("text", "")), list(s.get("refs", [])), facts, f"narrative[{i}]", res, tx_pattern=pat)
     for i, s in enumerate(extra_checks or []):
-        check_statement(str(s), [], facts, f"extra_checks[{i}]", res, tx_pattern=pat)
+        check_statement(str(s), [], facts, f"extra_checks[{i}]", res, tx_pattern=pat, kind="check")
     if author and reviewer and author == reviewer:
         res.add("ROLE_CONFLICT", "author/reviewer", "작성자와 검토자가 같음(업무규정 제82조 제2항, 소규모 예외 확인 필요)")
     if not author or not reviewer:

@@ -61,7 +61,50 @@ def kb_version(path: str | Path) -> str:
     return "laws-" + hashlib.sha256(Path(path).read_bytes()).hexdigest()[:12]
 
 
+# 문장부호 표기 차이(내용이 아님)만 같은 글자로 맞춘다. 숫자 · 낱말 · 부정어는 건드리지 않는다.
+_PUNCT_FOLD = str.maketrans({
+    "ㆍ": "·", "·": "·", "・": "·", "･": "·", "‧": "·", "∙": "·",  # ㆍ · ・ ･ ‧ ∙
+    "“": '"', "”": '"', "„": '"', "‟": '"', "″": '"', "＂": '"',  # “ ” „ ‟ ″ ＂
+    "‘": "'", "’": "'", "‚": "'", "‛": "'", "′": "'", "＇": "'",  # ‘ ’ ‚ ‛ ′ ＇
+    "‐": "-", "‑": "-", "‒": "-", "–": "-", "—": "-", "−": "-",  # ‐ ‑ ‒ – — −
+})
+
+
+def norm_quote(s: str) -> str:
+    """인용 대조용: 공백 · 줄바꿈 제거 + 가운뎃점 · 따옴표 · 줄표 표기 통일."""
+    return squash(s).translate(_PUNCT_FOLD)
+
+
+# 인용이 이 말 바로 앞에서 끊기면 뜻이 뒤집힌다(조사 · 연결 어미 한 토막은 건너뛰고 본다).
+# 예) 원문 "누설하여서는 아니 된다" 를 "누설하여서는" 까지만 인용, "알려서는 아니 된다" 를 "알려서" 까지만 인용.
+_NEG_AFTER = re.compile(r"^(?:는|은|도|서는|서도|지|게|하지|하지는|지는)?(?:아니|않|못|없|말아야|말것)")
+_NUM_HEAD = "0123456789천백만억조"
+
+
+@dataclass(frozen=True)
+class QuoteMatch:
+    found: bool                 # 원문의 연속 구간인가(공백 · 문장부호 표기 차이 허용)
+    cut_negation: bool = False  # 모든 출현 위치에서 바로 뒤가 부정어(아니 · 않 · 못 · 없)
+    cut_number: bool = False    # 모든 출현 위치에서 숫자 표현 중간에서 시작하거나 끝남(예: "3천만원" → "천만원")
+
+
+def match_quote(quote: str, chunk: LawChunk) -> QuoteMatch:
+    q, src = norm_quote(quote), norm_quote(chunk.text)
+    if not q or q not in src:
+        return QuoteMatch(False)
+    neg, num, n = True, True, 0
+    i = src.find(q)
+    while i != -1:
+        n += 1
+        before, after = src[i - 1:i] if i else "", src[i + len(q):]
+        neg = neg and bool(_NEG_AFTER.match(after))
+        num = num and bool((before.isdigit() and q[0] in _NUM_HEAD)
+                           or (q[-1].isdigit() and after[:1] != "" and after[0] in _NUM_HEAD + ","))
+        i = src.find(q, i + 1)
+    return QuoteMatch(True, cut_negation=neg and n > 0, cut_number=num and n > 0)
+
+
 def quote_in_chunk(quote: str, chunk: LawChunk) -> bool:
-    """인용문이 조각 원문의 연속 구간인지(공백 차이만 허용)."""
-    q = squash(quote)
-    return bool(q) and q in squash(chunk.text)
+    """인용문이 조각 원문의 연속 구간인지(공백 · 줄바꿈 · 가운뎃점 · 따옴표 표기 차이만 허용).
+    숫자 · 부정어 · 법률 용어가 바뀌면 거짓. 끊긴 인용(부정어 직전 · 숫자 중간)은 match_quote 로 따로 본다."""
+    return match_quote(quote, chunk).found

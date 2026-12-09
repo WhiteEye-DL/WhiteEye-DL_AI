@@ -6,7 +6,8 @@ from .kb_laws import LawChunk, kb_version, load_laws
 from .kb_registry import DEFAULT_REGISTRY, KBDoc
 from .report import build_report, to_markdown
 from .schema import CRITERIA, CaseFacts, CriterionResult, RelatedTx, TxFact
-from .validate import Result, validate_opinion
+from .validate import Issue, Result, annotate_opinion, validate_opinion
+from .report_eval import score_report_draft
 
 __all__ = ["CRITERIA", "CaseFacts", "CriterionResult", "RelatedTx", "TxFact", "DEFAULT_REGISTRY", "KBDoc", "LawChunk", "load_laws", "kb_version",
-           "Result", "validate_opinion", "build_report", "to_markdown"]
+           "Issue", "Result", "validate_opinion", "annotate_opinion", "build_report", "to_markdown", "score_report_draft"]
