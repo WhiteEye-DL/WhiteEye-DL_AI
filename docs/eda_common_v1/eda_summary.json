@@ -1,0 +1,390 @@
+{
+ "data_package": "WhiteEye_data_HI-Small-892825fe-bdbf752d",
+ "inputs": {
+  "base.parquet": "<DATA>\\processed/HI-Small/base.parquet",
+  "tx_groups.parquet": "<DATA>/derived/HI-Small/tx_groups.parquet"
+ },
+ "segments": {
+  "hist_d0": "9/1 (이력 계산 전용)",
+  "train_d1_4": "9/2~5 (학습)",
+  "inner_d5": "9/6 (내부 검증)",
+  "val_test": "9/7~10 — 라벨 미사용, 거래 수만"
+ },
+ "rules": "학습 구간 지표의 '이전 거래'는 day 0 부터 거래 시각보다 엄격히 이전(같은 분 제외).",
+ "overall": {
+  "n_tx": 5078345,
+  "n_accounts": 515088,
+  "n_pos": 5177,
+  "pos_rate_pct": 0.1019,
+  "ach_share_of_pos_pct": 86.59,
+  "daily_tx": {
+   "0": 1114921,
+   "1": 754449,
+   "2": 207382,
+   "3": 207430,
+   "4": 482650,
+   "5": 482089,
+   "6": 482751,
+   "7": 482773,
+   "8": 654467,
+   "9": 208325,
+   "10": 396,
+   "11": 281,
+   "12": 184,
+   "13": 121,
+   "14": 46,
+   "15": 46,
+   "16": 23,
+   "17": 11
+  },
+  "note": "데이터 소개용(Test·꼬리 구간 포함 전체). 전처리 선정 근거로는 쓰지 않음"
+ },
+ "imbalance": {
+  "hist_d0": {
+   "n": 1114921,
+   "pos": 322,
+   "pos_rate_pct": 0.0289,
+   "neg_per_pos": 3461.4876
+  },
+  "inner_d5": {
+   "n": 482089,
+   "pos": 531,
+   "pos_rate_pct": 0.1101,
+   "neg_per_pos": 906.8889
+  },
+  "train_d1_4": {
+   "n": 1651911,
+   "pos": 1677,
+   "pos_rate_pct": 0.1015,
+   "neg_per_pos": 984.0394
+  }
+ },
+ "train_positive_profile": {
+  "n_pos": 1677,
+  "ach_pos": 1423,
+  "ach_share_pct": 84.85,
+  "with_official_pattern_group": 897,
+  "with_group_pct": 53.49,
+  "matching_rule": "tx_groups.parquet(공통 패키지): 공식 HI-Small_Patterns.txt 의 거래를 원본 행과 (시각·은행·계좌·금액·통화·지급방식) 전체 열로 대조해 tx_id 로 연결한 표. 미할당 = 라벨 1이지만 공식 패턴 목록에 없는 거래",
+  "pattern_type_counts": {
+   "nan": 780,
+   "SCATTER-GATHER": 178,
+   "GATHER-SCATTER": 165,
+   "STACK": 128,
+   "BIPARTITE": 111,
+   "FAN-OUT": 109,
+   "FAN-IN": 84,
+   "CYCLE": 80,
+   "RANDOM": 42
+  }
+ },
+ "inner_positive_profile": {
+  "n_pos": 531,
+  "ach_share_pct": 87.57,
+  "with_group_pct": 60.45
+ },
+ "amount_usd_train": {
+  "n_nonpositive": 0,
+  "n_nan": 0,
+  "quantiles": {
+   "0.5": 882.2396240234375,
+   "0.9": 26742.404296875,
+   "0.99": 2756363.25,
+   "0.999": 48783064.0
+  },
+  "max": 8047168000.0,
+  "skew_raw": 300.88,
+  "skew_log1p": 0.609,
+  "median_pos": 4616.14990234375,
+  "median_neg": 880.2318115234375,
+  "max_over_p99": 2919.5
+ },
+ "currency_train": {
+  "cross_currency_share_pct": 1.562,
+  "cross_currency_pos": 0,
+  "cross_currency_pos_rate_pct": 0.0,
+  "n_currencies": 15,
+  "raw_amount_skew_ignoring_fx": 647.4,
+  "note": "원화 금액(amount_paid)은 통화 단위가 섞여 있어 그대로 합산·비교하면 안 됨. 공통 패키지는 USD 환산 열(amount_*_usd)을 제공"
+ },
+ "payment_format_train": {
+  "Cheque": {
+   "n": 664922,
+   "pos": 122,
+   "pos_rate_pct": 0.0183,
+   "share_of_pos_pct": 7.2749,
+   "share_of_tx_pct": 40.2517
+  },
+  "Credit Card": {
+   "n": 482031,
+   "pos": 70,
+   "pos_rate_pct": 0.0145,
+   "share_of_pos_pct": 4.1741,
+   "share_of_tx_pct": 29.1802
+  },
+  "ACH": {
+   "n": 219034,
+   "pos": 1423,
+   "pos_rate_pct": 0.6497,
+   "share_of_pos_pct": 84.8539,
+   "share_of_tx_pct": 13.2594
+  },
+  "Cash": {
+   "n": 177182,
+   "pos": 38,
+   "pos_rate_pct": 0.0214,
+   "share_of_pos_pct": 2.266,
+   "share_of_tx_pct": 10.7259
+  },
+  "Wire": {
+   "n": 61150,
+   "pos": 0,
+   "pos_rate_pct": 0.0,
+   "share_of_pos_pct": 0.0,
+   "share_of_tx_pct": 3.7018
+  },
+  "Bitcoin": {
+   "n": 47592,
+   "pos": 24,
+   "pos_rate_pct": 0.0504,
+   "share_of_pos_pct": 1.4311,
+   "share_of_tx_pct": 2.881
+  }
+ },
+ "hour_train": {
+  "busiest_hour": 0,
+  "max_pos_rate_hour": 16,
+  "pos_rate_range_pct": [
+   0.0529,
+   0.1749
+  ]
+ },
+ "history_train": {
+  "src_new_share_pct": 4.18,
+  "dst_new_share_pct": 0.46,
+  "src_hist_bucket": {
+   "6-50": {
+    "n": 1204942,
+    "pos": 912,
+    "pos_rate_pct": 0.0757,
+    "share_of_pos_pct": 54.3828,
+    "share_of_tx_pct": 72.9423
+   },
+   ">1000": {
+    "n": 159872,
+    "pos": 228,
+    "pos_rate_pct": 0.1426,
+    "share_of_pos_pct": 13.5957,
+    "share_of_tx_pct": 9.678
+   },
+   "1-5": {
+    "n": 114189,
+    "pos": 449,
+    "pos_rate_pct": 0.3932,
+    "share_of_pos_pct": 26.774,
+    "share_of_tx_pct": 6.9125
+   },
+   "51-1000": {
+    "n": 103875,
+    "pos": 48,
+    "pos_rate_pct": 0.0462,
+    "share_of_pos_pct": 2.8623,
+    "share_of_tx_pct": 6.2882
+   },
+   "0(신규)": {
+    "n": 69033,
+    "pos": 40,
+    "pos_rate_pct": 0.0579,
+    "share_of_pos_pct": 2.3852,
+    "share_of_tx_pct": 4.179
+   }
+  },
+  "median_src_prior_any": {
+   "pos": 11.0,
+   "neg": 21.0
+  },
+  "median_src_out_24h": {
+   "pos": 1.0,
+   "neg": 4.0
+  },
+  "median_dst_in_24h": {
+   "pos": 2.0,
+   "neg": 2.0
+  },
+  "median_src_gap_prev_out_min": {
+   "pos": 1155.5,
+   "neg": 17.0
+  },
+  "src_no_prior_out_share": {
+   "pos": 6.02,
+   "neg": 4.44
+  }
+ },
+ "repeat_pair_train": {
+  "첫 거래 쌍": {
+   "n": 1456164,
+   "pos": 1639,
+   "pos_rate_pct": 0.1126,
+   "share_of_pos_pct": 97.734,
+   "share_of_tx_pct": 88.1503
+  },
+  "반복 쌍": {
+   "n": 195747,
+   "pos": 38,
+   "pos_rate_pct": 0.0194,
+   "share_of_pos_pct": 2.266,
+   "share_of_tx_pct": 11.8497
+  }
+ },
+ "multi_edge_d0_4": {
+  "n_pairs": 921336,
+  "pairs_with_2plus_tx_pct": 50.11,
+  "tx_on_repeated_pairs_pct": 83.39,
+  "max_tx_one_pair": 44
+ },
+ "self_loop_train": {
+  "다른 계좌": {
+   "n": 1617336,
+   "pos": 1673,
+   "pos_rate_pct": 0.1034,
+   "share_of_pos_pct": 99.7615,
+   "share_of_tx_pct": 97.907
+  },
+  "자기 계좌": {
+   "n": 34575,
+   "pos": 4,
+   "pos_rate_pct": 0.0116,
+   "share_of_pos_pct": 0.2385,
+   "share_of_tx_pct": 2.093
+  }
+ },
+ "chain_train": {
+  "24h 내 수신 후 송신": {
+   "n": 1004386,
+   "pos": 915,
+   "pos_rate_pct": 0.0911,
+   "share_of_pos_pct": 54.5617,
+   "share_of_tx_pct": 60.8015
+  },
+  "아님": {
+   "n": 647525,
+   "pos": 762,
+   "pos_rate_pct": 0.1177,
+   "share_of_pos_pct": 45.4383,
+   "share_of_tx_pct": 39.1985
+  }
+ },
+ "direction_d0_4": {
+  "accounts": 512312,
+  "only_send_pct": 18.13,
+  "only_receive_pct": 3.93,
+  "corr_out_in_log": 0.429
+ },
+ "hub_d0_4": {
+  "rule": "day 0~4 송수신 합 1000건 이상",
+  "n_hubs": 15,
+  "hub_share_of_accounts_pct": 0.0029,
+  "top1pct_accounts_tx_share_pct": 10.87,
+  "max_degree": 83252,
+  "median_degree": 5.0,
+  "train_by_hub_side": {
+   "허브 아님": {
+    "n": 1490493,
+    "pos": 1449,
+    "pos_rate_pct": 0.0972,
+    "share_of_pos_pct": 86.4043,
+    "share_of_tx_pct": 90.2284
+   },
+   "송신 허브": {
+    "n": 159997,
+    "pos": 228,
+    "pos_rate_pct": 0.1425,
+    "share_of_pos_pct": 13.5957,
+    "share_of_tx_pct": 9.6856
+   },
+   "수신 허브": {
+    "n": 1421,
+    "pos": 0,
+    "pos_rate_pct": 0.0,
+    "share_of_pos_pct": 0.0,
+    "share_of_tx_pct": 0.086
+   }
+  }
+ },
+ "fan_out_24h_train": {
+  "3-10": {
+   "n": 699935,
+   "pos": 299,
+   "pos_rate_pct": 0.0427,
+   "share_of_pos_pct": 17.8295,
+   "share_of_tx_pct": 42.3712
+  },
+  "1-2": {
+   "n": 345216,
+   "pos": 281,
+   "pos_rate_pct": 0.0814,
+   "share_of_pos_pct": 16.7561,
+   "share_of_tx_pct": 20.898
+  },
+  ">10": {
+   "n": 342196,
+   "pos": 282,
+   "pos_rate_pct": 0.0824,
+   "share_of_pos_pct": 16.8157,
+   "share_of_tx_pct": 20.7152
+  },
+  "0": {
+   "n": 264564,
+   "pos": 815,
+   "pos_rate_pct": 0.3081,
+   "share_of_pos_pct": 48.5987,
+   "share_of_tx_pct": 16.0156
+  }
+ },
+ "fan_in_24h_train": {
+  "3-10": {
+   "n": 733624,
+   "pos": 573,
+   "pos_rate_pct": 0.0781,
+   "share_of_pos_pct": 34.1682,
+   "share_of_tx_pct": 44.4106
+  },
+  "1-2": {
+   "n": 592585,
+   "pos": 503,
+   "pos_rate_pct": 0.0849,
+   "share_of_pos_pct": 29.994,
+   "share_of_tx_pct": 35.8727
+  },
+  "0": {
+   "n": 306128,
+   "pos": 564,
+   "pos_rate_pct": 0.1842,
+   "share_of_pos_pct": 33.6315,
+   "share_of_tx_pct": 18.5317
+  },
+  ">10": {
+   "n": 19574,
+   "pos": 37,
+   "pos_rate_pct": 0.189,
+   "share_of_pos_pct": 2.2063,
+   "share_of_tx_pct": 1.1849
+  }
+ },
+ "same_minute_train": {
+  "src_same_minute_multi_tx_share_pct": 15.41,
+  "pos_rate_in_same_minute_pct": 0.3116
+ },
+ "same_day_prior_train": {
+  "src_has_earlier_tx_same_day_pct": 69.32,
+  "pos_with_same_day_prior_src_tx_pct": 36.61,
+  "note": "전날까지의 그래프만 쓰면 이 비율의 거래에서 당일 앞선 송신 정보가 그래프 메시지에 빠짐(이력 특성이 당일 이전 거래를 쓰면 보완)"
+ },
+ "figures": [
+  "fig_amount_log.png",
+  "fig_payment_format.png",
+  "fig_history_fan.png",
+  "fig_degree.png"
+ ],
+ "runtime_sec": 104.5
+}
