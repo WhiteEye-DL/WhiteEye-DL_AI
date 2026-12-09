@@ -8,40 +8,44 @@
 
 ![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white) ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=flat-square&logo=pytorch&logoColor=white) ![PyG](https://img.shields.io/badge/PyTorch%20Geometric-3C2179?style=flat-square&logo=pyg&logoColor=white) ![LightGBM](https://img.shields.io/badge/LightGBM-2E7D32?style=flat-square) ![Polars](https://img.shields.io/badge/Polars-CD792C?style=flat-square&logo=polars&logoColor=white)
 
-[모니터링 화면](https://whiteeye-six.vercel.app/) · [프로젝트 안내](https://whiteeye-dl.github.io/) · [조직](https://github.com/WhiteEye-DL) · [BE](https://github.com/WhiteEye-DL/WhiteEye-DL_BE) · [FE](https://github.com/WhiteEye-DL/WhiteEye-DL_FE) · [실험 기록표](experiments/README.md)
+[모니터링 시안](https://whiteeye-six.vercel.app/) · [프로젝트 안내](https://whiteeye-dl.github.io/) · [조직](https://github.com/WhiteEye-DL) · [BE](https://github.com/WhiteEye-DL/WhiteEye-DL_BE) · [FE](https://github.com/WhiteEye-DL/WhiteEye-DL_FE) · [실험 기록표](experiments/README.md)
 
 </div>
 
 ---
 
-> **핵심 질문** — 같은 수의 거래를 검토할 때, 그래프 딥러닝은 그래프 통계를 넣은 머신러닝보다 더 많은 자금세탁 거래를 찾아낼까?
+> **핵심 질문** — 같은 일별 검토 건수에서 거래 이력과 계좌 관계를 활용하면 더 많은 자금세탁 라벨 거래를 찾을 수 있을까?
+
+공통 데이터 처리, 평가기, 기준 모델과 GPU 노트북은 [`feat/common-data-eval`](https://github.com/WhiteEye-DL/WhiteEye-DL_AI/tree/feat/common-data-eval)에서 작업 중입니다. 최종 모델은 공통 검증 결과로 선정합니다.
 
 ## 🔁 흐름
 
 ```mermaid
 flowchart LR
-  A["💳 원본 CSV<br/>HI-Small 약 508만 건"] --> B["✂️ 시간순 분할<br/>Train 60 · Val 20 · Test 20"]
+  A["💳 원본 CSV<br/>HI-Small 약 508만 건"] --> B["✂️ 날짜 기준 시간순 분할<br/>Train · Val · Test"]
   B --> C["🕸️ 그래프 구성<br/>계좌 = 노드 · 거래 = 간선"]
   C --> D["🧱 기준선<br/>규칙 · LightGBM · 그래프 통계"]
-  C --> E["🧠 GNN<br/>GraphSAGE · GAT · Temporal"]
+  C --> E["🧠 모델 후보<br/>MLP · Residual MLP · 그래프 모델"]
   D --> F["📏 evaluate.py<br/>PR-AUC · Recall@K"]
   E --> F
-  F --> G["📤 BE로 넘기기<br/>risk_score · evidence_edges"]
+  F --> G["📤 BE로 넘기기<br/>tx_id · score · rank_in_day · model_run_id"]
 ```
 
-## 🧪 비교 실험 사다리
+## 🧪 비교 실험
 
-딥러닝이 정말 필요한지, 기준선부터 한 칸씩 올라가며 확인해요.
+| 모델 후보 | 비교하는 정보 |
+| --- | --- |
+| LightGBM | 거래 특성 / 과거 이력 추가 / 계좌 관계 추가 |
+| MLP · Residual MLP | 거래 특성과 이력·관계 통계 |
+| MEGA-PNA-lite 등 그래프 딥러닝 후보 | 거래 방향·계좌 관계·시간 정보 |
 
-| 단계 | 모델 | 쓰는 정보 | 담당 |
-|:---:|---|---|---|
-| 0 | 규칙 기반 | 사전 정의 거래 규칙 | 기준모델·평가 |
-| 1 | LightGBM · MLP | 거래 특성 + 과거 계좌 이력 | 기준모델·평가 |
-| 2 | **LightGBM + 그래프 통계** | 이력 + 차수 · 주변 집계 — *GNN이 꼭 이겨야 하는 상대* | 기준모델·평가 · 데이터 |
-| 3 | GraphSAGE · GAT | 계좌 · 거래 속성 + 주변 관계 | GNN |
-| 4 | Temporal GNN *(심화)* | 거래 순서 + 관계의 시간 변화 | 시간모델 |
+## BE에 전달하는 파일
 
-> GNN이 기준선보다 낫지 않으면 그대로 보고합니다. 서비스에는 더 나은 모델을 씁니다.
+- 모델 점수 `scores_<model_run_id>.parquet` — `tx_id`, `day`, 원점수 `score`, `rank_in_day`, `model_run_id`
+- 모의 규칙 결과 `rule_hits_v<번호>.parquet` — `tx_id`, `rule_id`, `reason_text`
+- 재생 거래와 점수 파일은 같은 `tx_id`를 사용합니다. 정답 라벨·분할·패턴/그룹 ID는 평가에만 사용합니다.
+
+[BE 데이터 계약](https://github.com/WhiteEye-DL/WhiteEye-DL_BE/blob/main/docs/API.md)
 
 ## 📏 공통 규칙
 
@@ -50,7 +54,7 @@ flowchart LR
 | 🗂️ **같은 기준** | 모든 모델은 같은 데이터 버전 · 같은 시간순 분할 · 같은 `evaluate.py`로 잽니다 |
 | ⏳ **누수 금지** | 예측 시점 이전 거래만 그래프 · 특성에 넣어요. 정규화 · 재표본화도 Train 기준 |
 | 🎯 **지표** | 양성이 약 0.1%라 정확도는 안 써요 — **PR-AUC · Recall@K** 주, Precision@K · FPR 보조 |
-| 🔒 **Test는 한 번** | 임계값은 Val에서 고르고, Test는 마지막에 한 번만 |
+| 🔒 **Test는 한 번** | 후보는 Val에서 비교합니다. 기존 Test 예비 결과는 탐색적으로 표시합니다 |
 | 🔢 **EXP 번호** | 실험 한 건 = [실험 기록표](experiments/README.md) 한 줄. 브랜치 · PR · 슬랙에 같은 번호 |
 
 ## 📁 구조
