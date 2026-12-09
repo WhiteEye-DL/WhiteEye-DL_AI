@@ -84,5 +84,6 @@ experiments:
   A04_resmlp_relhist_ep30:   {model: resmlp, feature_set: relhist, loss: bce, params: {epochs: 30, patience: 5}}  # D06 + 학습 에폭 상한 12→30
   I01_resmlp_relhist_wbce:   {model: resmlp, feature_set: relhist, loss: weighted_bce}             # D06 + 가중 BCE
   I02_resmlp_relhist_focal:  {model: resmlp, feature_set: relhist, loss: focal, focal_alpha: 0.25, focal_gamma: 2.0}  # D06 + Focal
+  I01b_resmlp_relhist_wbce_pw5: {model: resmlp, feature_set: relhist, loss: weighted_bce, params: {pos_weight: 5}}  # I01 재확인: 기본 pos_weight(음성/양성 ≈ 985)에서 학습 불안정 → 5로만 바꿈
   # 원인 분석(MLP): 이재혁 12/8 MLP 설정에 가깝게 — 범주 one-hot · 결측 표시, pos_weight 5, lr 2e-3, 128-64, 배치 8192, 최대 25 epoch(인내 4)
   mlp_relhist_jh:    {model: mlp, feature_set: relhist, loss: weighted_bce, input: catmiss, params: {pos_weight: 5, lr: 0.002, hidden: [128, 64], batch_size: 8192, epochs: 25, patience: 4}}
