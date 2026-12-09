@@ -7,3 +7,6 @@ lightgbm
 torch
 torch_geometric
 pytest
+# RAG 검색 (EXP-15)
+kiwipiepy
+sentence-transformers
