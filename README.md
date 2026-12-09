@@ -43,7 +43,7 @@ flowchart LR
 
 - 모델 점수 `scores_<model_run_id>.parquet` — `tx_id`, `day`, 원점수 `score`, `rank_in_day`, `model_run_id`
 - 모의 규칙 결과 `rule_hits_v<번호>.parquet` — `tx_id`, `rule_id`, `reason_text`
-- 재생 거래와 점수 파일은 같은 `tx_id`를 사용합니다. 정답 라벨·분할·패턴/그룹 ID는 평가에만 사용합니다.
+- 재생 거래와 점수 파일은 같은 `tx_id`를 사용합니다. 정답 라벨·분할·패턴/그룹 ID는 BE 서빙 파일에서 제외합니다.
 
 [BE 데이터 계약](https://github.com/WhiteEye-DL/WhiteEye-DL_BE/blob/main/docs/API.md)
 
@@ -54,7 +54,7 @@ flowchart LR
 | 🗂️ **같은 기준** | 모든 모델은 같은 데이터 버전 · 같은 시간순 분할 · 같은 `evaluate.py`로 잽니다 |
 | ⏳ **누수 금지** | 예측 시점 이전 거래만 그래프 · 특성에 넣어요. 정규화 · 재표본화도 Train 기준 |
 | 🎯 **지표** | 양성이 약 0.1%라 정확도는 안 써요 — **PR-AUC · Recall@K** 주, Precision@K · FPR 보조 |
-| 🔒 **Test는 한 번** | 후보는 Val에서 비교합니다. 기존 Test 예비 결과는 탐색적으로 표시합니다 |
+| 🔒 **검증·평가 분리** | 후보는 Val에서 비교합니다. 기존 Test 예비 결과는 탐색적으로 표시합니다 |
 | 🔢 **EXP 번호** | 실험 한 건 = [실험 기록표](experiments/README.md) 한 줄. 브랜치 · PR · 슬랙에 같은 번호 |
 
 ## 📁 구조
