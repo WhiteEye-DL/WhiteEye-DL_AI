@@ -2,9 +2,9 @@
 
 # 🧪 WhiteEye-DL_AI
 
-**데이터 검증 · 그래프 구축 · 기준 모델과 GNN 비교 실험**
+**데이터 검증 · 공통 평가 · 기준 모델과 딥러닝 비교**
 
-![기간](https://img.shields.io/badge/%EA%B8%B0%EA%B0%84-2026.12.08%20~%2012.18-0A0A0A?style=flat-square) ![역할](https://img.shields.io/badge/%EB%8B%B4%EB%8B%B9-%EB%8D%B0%EC%9D%B4%ED%84%B0%20%C2%B7%20%EA%B8%B0%EC%A4%80%EB%AA%A8%EB%8D%B8%20%C2%B7%20GNN%20%C2%B7%20%EC%8B%9C%EA%B0%84%EB%AA%A8%EB%8D%B8%20%C2%B7%20XAI-FF5A4E?style=flat-square) ![branch](https://img.shields.io/badge/PR-main%20%E2%86%90%20feat%2F%20exp%2F-6B6B6B?style=flat-square)
+![기간](https://img.shields.io/badge/%EA%B8%B0%EA%B0%84-2026.12.08%20~%2012.18-0A0A0A?style=flat-square) ![역할](https://img.shields.io/badge/%EB%8B%B4%EB%8B%B9-%EB%8D%B0%EC%9D%B4%ED%84%B0%20%C2%B7%20%EA%B3%B5%ED%86%B5%20%ED%8F%89%EA%B0%80%20%C2%B7%20%EB%94%A5%EB%9F%AC%EB%8B%9D-FF5A4E?style=flat-square) ![branch](https://img.shields.io/badge/PR-main%20%E2%86%90%20feat%2F%20exp%2F-6B6B6B?style=flat-square)
 
 ![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white) ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=flat-square&logo=pytorch&logoColor=white) ![PyG](https://img.shields.io/badge/PyTorch%20Geometric-3C2179?style=flat-square&logo=pyg&logoColor=white) ![LightGBM](https://img.shields.io/badge/LightGBM-2E7D32?style=flat-square) ![Polars](https://img.shields.io/badge/Polars-CD792C?style=flat-square&logo=polars&logoColor=white)
 
@@ -14,7 +14,7 @@
 
 ---
 
-> **핵심 질문** — 같은 일별 검토 건수에서 거래 이력과 계좌 관계를 활용하면 더 많은 자금세탁 라벨 거래를 찾을 수 있을까?
+> **핵심 질문** — 같은 일별 검토 건수에서 계좌 관계와 거래 이력을 활용하면 더 많은 자금세탁 라벨 거래를 찾을 수 있을까?
 
 공통 데이터 처리, 평가기, 기준 모델과 GPU 노트북은 [`feat/common-data-eval`](https://github.com/WhiteEye-DL/WhiteEye-DL_AI/tree/feat/common-data-eval)에서 작업 중입니다. 최종 모델은 공통 검증 결과로 선정합니다.
 
@@ -23,12 +23,13 @@
 ```mermaid
 flowchart LR
   A["💳 원본 CSV<br/>HI-Small 약 508만 건"] --> B["✂️ 날짜 기준 시간순 분할<br/>Train · Val · Test"]
-  B --> C["🕸️ 그래프 구성<br/>계좌 = 노드 · 거래 = 간선"]
-  C --> D["🧱 기준선<br/>규칙 · LightGBM · 그래프 통계"]
-  C --> E["🧠 모델 후보<br/>MLP · Residual MLP · 그래프 모델"]
-  D --> F["📏 evaluate.py<br/>PR-AUC · Recall@K"]
-  E --> F
-  F --> G["📤 BE로 넘기기<br/>tx_id · score · rank_in_day · model_run_id"]
+  B --> C["거래 특성 · 과거 이력 · 관계 통계"]
+  B --> D["계좌 그래프"]
+  C --> E["LightGBM · MLP · Residual MLP"]
+  D --> G["그래프 딥러닝 후보"]
+  E --> F["공통 평가<br/>AP · 일별 Recall@K"]
+  G --> F
+  F --> H["시연용 모델 점수 전달<br/>tx_id · day · score · rank_in_day · model_run_id"]
 ```
 
 ## 🧪 비교 실험
@@ -53,7 +54,7 @@ flowchart LR
 |---|---|
 | 🗂️ **같은 기준** | 모든 모델은 같은 데이터 버전 · 같은 시간순 분할 · 같은 `evaluate.py`로 잽니다 |
 | ⏳ **누수 금지** | 예측 시점 이전 거래만 그래프 · 특성에 넣어요. 정규화 · 재표본화도 Train 기준 |
-| 🎯 **지표** | 양성이 약 0.1%라 정확도는 안 써요 — **PR-AUC · Recall@K** 주, Precision@K · FPR 보조 |
+| 🎯 **지표** | 양성이 약 0.1%라 정확도는 안 써요 — **평균 정밀도(AP) · 일별 Recall@K**가 주 지표이며 Precision@K와 FPR을 함께 봅니다 |
 | 🔒 **검증·평가 분리** | 후보는 Val에서 비교합니다. 기존 Test 예비 결과는 탐색적으로 표시합니다 |
 | 🔢 **EXP 번호** | 실험 한 건 = [실험 기록표](experiments/README.md) 한 줄. 브랜치 · PR · 슬랙에 같은 번호 |
 
@@ -65,7 +66,7 @@ data/            원본 · 중간 · 가공 데이터 (커밋 안 함, 폴더만
 src/whiteeye/
   data/          정제 · 시간순 분할 · 그래프 구성
   baselines/     규칙 · LightGBM · MLP · 그래프 통계
-  models/        GraphSAGE · GAT · Temporal GNN
+  models/        그래프 모델
   evaluate.py    공통 평가 코드 (하나만)
 configs/         실험 설정
 experiments/     실험 기록표 (EXP- 번호)
@@ -95,7 +96,7 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-> 라이브러리 버전은 첫 회의에서 GPU 환경(Colab 등)에 맞춰 고정합니다.
+> 공통 실험 환경과 GPU 실행 방법은 [공통 데이터·평가기 사용법](https://github.com/WhiteEye-DL/WhiteEye-DL_AI/blob/feat/common-data-eval/docs/common_data_eval.md)을 확인하세요.
 
 ## 🌿 브랜치 · PR
 
@@ -105,7 +106,7 @@ main ←  feat/gnn-graphsage   기능
      ←  fix/ · docs/ · refactor/ · data/
 ```
 
-- 브랜치는 **`main` 하나**만 둬요. 작업 브랜치를 `main`에서 따서 **PR로** 합쳐요 (직접 push 막힘, 승인은 필요 없음).
+- 기본 브랜치는 `main`이에요. 작업 브랜치에서 변경하고 PR로 `main`에 반영합니다.
 - 브랜치 앞부분대로 PR 라벨이 자동으로 붙어요 (`feat` → enhancement, `exp` → experiment …).
 - PR 제목은 **`[종류/이름] 내용`** — 예: `[exp/seongjin] EXP-12 GraphSAGE 이웃 샘플링`
 - 커밋 예: `exp: EXP-12 GraphSAGE 이웃 샘플링 [10,5]`
