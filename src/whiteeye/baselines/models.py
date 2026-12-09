@@ -2,7 +2,9 @@
 
 특성 묶음(feature_set)
   basic   : 거래 자체 특성(금액 · 통화 · 지급방식 · 시각 · 같은 은행 등) + 계좌 법인 유형
+  hist    : basic + 계좌 과거 이력(엄격히 이전: 건수 · 금액 · 시간 간격 · 금액 변화). 관계 특성은 뺀다
   relhist : basic + 계좌 과거 이력(엄격히 이전) + 관계(거래쌍 반복 · 역방향) + 전날까지의 그래프 구조 통계
+  관계 특성 = 거래상대 고유 수(*_uniq) · 거래쌍(pair_*) · 스냅샷 그래프(snap_*)  (features.build.is_graph_feature)
 조기 종료 · 에폭 선택은 Train 내부 홀드아웃에서만 한다(Val 은 비교용으로 보존).
 """
 from __future__ import annotations
@@ -19,9 +21,15 @@ TX_PREFIX = ("log_amt", "amt_is_integer", "cross_currency", "same_bank", "self_t
              "src_entity_type", "dst_entity_type")
 
 
+def _is_relation(c: str) -> bool:
+    # features.build.is_graph_feature 와 같은 규칙 (polars 의존 없이 쓰려고 여기 둔다)
+    return c.startswith("snap_") or c.startswith("pair_") or c.endswith("_uniq")
+
+
 def feature_sets(all_cols: list[str]) -> dict[str, list[str]]:
     basic = [c for c in all_cols if c.startswith(TX_PREFIX)]
-    return {"basic": basic, "relhist": list(all_cols)}
+    hist = [c for c in all_cols if c in basic or not _is_relation(c)]
+    return {"basic": basic, "hist": hist, "relhist": list(all_cols)}
 
 
 # ---------------------------------------------------------------------------- LightGBM
@@ -94,7 +102,8 @@ def train_torch(Xtr, ytr, Xho, yho, cfg: dict, seed: int = 42, loss: str = "bce"
                       cfg.get("width", 128), cfg.get("blocks", 3), cfg.get("dropout", 0.1)).to(dev)
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.get("lr", 1e-3), weight_decay=cfg.get("weight_decay", 1e-5))
     n_pos = float((ytr * (mask if mask is not None else 1)).sum())
-    pos_weight = (len(ytr) - ytr.sum()) / max(n_pos, 1.0) if loss == "weighted_bce" else None
+    # weighted_bce: cfg["pos_weight"] 가 있으면 그 값(예: 5), 없으면 음성/양성 비율
+    pos_weight = (float(cfg["pos_weight"]) if cfg.get("pos_weight") else (len(ytr) - ytr.sum()) / max(n_pos, 1.0))         if loss == "weighted_bce" else None
     Xt = torch.from_numpy(Xtr)
     yt = torch.from_numpy(ytr.astype(np.float32))
     wt = torch.from_numpy(np.asarray(weight, dtype=np.float32)) if weight is not None else None

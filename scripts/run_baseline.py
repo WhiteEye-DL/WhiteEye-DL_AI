@@ -35,7 +35,10 @@ from whiteeye.utils import env_dir, load_config, root_dir, rss_mb, save_json, se
 class Data:
     """한 번 읽어 여러 실험에 재사용. 특성 묶음별 열 인덱스로 잘라 쓴다."""
 
-    def __init__(self, dcfg, bcfg):
+    def __init__(self, dcfg, bcfg, profile: dict | None = None):
+        """profile=None: 예비 실험 방식(Train 마지막 2일 = 내부 홀드아웃, 음성 표본화는 common 값).
+        profile: {train_days: [a, b], holdout_days: [c, d], train_neg_rate, holdout_neg_rate}
+        (일 번호는 Train 첫날 = 0, 양 끝 포함. train_days 에 없는 Train 날짜는 특성 이력에만 쓰이고 학습에는 안 쓴다)"""
         env = env_dir(bcfg["common"]["env"], dcfg)
         self.cols = all_feature_columns(env)
         bad = check_feature_names(self.cols)
@@ -46,15 +49,30 @@ class Data:
         X, m = load_matrix(env, ["train"], self.cols)
         hold_days = dcfg["split"]["train_internal_holdout_days"]
         last = int(m["day"].max())
-        is_ho = m["day"] > last - hold_days
+        day = m["day"]
+        if profile:
+            (a, b), (c, d) = profile["train_days"], profile["holdout_days"]
+            is_tr, is_ho = (day >= a) & (day <= b), (day >= c) & (day <= d)
+            if (is_tr & is_ho).any():
+                raise ValueError("train_days 와 holdout_days 가 겹침")
+            tr_rate, ho_rate = profile["train_neg_rate"], profile["holdout_neg_rate"]
+            tr_days, ho_days = [a, b], [c, d]
+        else:
+            is_ho = day > last - hold_days
+            is_tr = ~is_ho
+            tr_rate, ho_rate = bcfg["common"]["train_neg_rate"], bcfg["common"]["holdout_neg_rate"]
+            tr_days, ho_days = [0, last - hold_days], [last - hold_days + 1, last]
         y = m["is_laundering"].astype(np.int8)
-        tr_idx = np.flatnonzero(~is_ho)
+        tr_idx = np.flatnonzero(is_tr)
         ho_idx = np.flatnonzero(is_ho)
-        tr_idx = tr_idx[negative_undersample(y[tr_idx], m["tx_id"][tr_idx], bcfg["common"]["train_neg_rate"], seed)]
-        ho_idx = ho_idx[negative_undersample(y[ho_idx], m["tx_id"][ho_idx], bcfg["common"]["holdout_neg_rate"], seed + 1)]
+        if tr_rate < 1.0:
+            tr_idx = tr_idx[negative_undersample(y[tr_idx], m["tx_id"][tr_idx], tr_rate, seed)]
+        if ho_rate < 1.0:
+            ho_idx = ho_idx[negative_undersample(y[ho_idx], m["tx_id"][ho_idx], ho_rate, seed + 1)]
         self.Xtr, self.ytr, self.tid_tr = X[tr_idx], y[tr_idx], m["tx_id"][tr_idx]
         self.Xho, self.yho = X[ho_idx], y[ho_idx]
-        self.split_info = {"train_days": [0, last - hold_days], "holdout_days": [last - hold_days + 1, last],
+        self.split_info = {"profile": (profile or {}).get("name", "prelim"), "train_days": tr_days, "holdout_days": ho_days,
+                           "train_neg_rate": tr_rate, "holdout_neg_rate": ho_rate,
                            "n_train": len(tr_idx), "pos_train": int(self.ytr.sum()),
                            "n_holdout": len(ho_idx), "pos_holdout": int(self.yho.sum())}
         del X, m
@@ -155,7 +173,7 @@ def run_one(name, spec, D: Data, dcfg, bcfg, ecfg: EvalConfig, out_root: Path, d
                                         key=lambda x: -x[1])[:15]}
     else:
         Xtr, Xho, Xva, cols = D.catmiss(fs) if spec.get("input") == "catmiss" else D.scaled(fs)
-        cfg = {**bcfg[model], **{k: spec[k] for k in ("focal_alpha", "focal_gamma") if k in spec}}
+        cfg = {**bcfg[model], **spec.get("params", {}), **{k: spec[k] for k in ("focal_alpha", "focal_gamma") if k in spec}}
         m = train_torch(Xtr[rows], ytr[rows], Xho, D.yho, cfg, seed, loss=spec["loss"],
                         weight=None if weight is None else weight[rows], mask=None if mask is None else mask[rows],
                         device="cpu", log=log)
@@ -203,6 +221,8 @@ def main():
     ap.add_argument("names", nargs="*")
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--seeds", type=int, nargs="*", help="모델 시드만 바꿔 반복(데이터 표본은 common.seed 고정). 결과명에 _s<seed>")
+    ap.add_argument("--profile", default=None,
+                    help="configs/baselines.yaml 의 split_profiles 이름. 주면 결과를 runs/<버전>/<프로필>/ 에 따로 저장")
     a = ap.parse_args()
     dcfg, bcfg = load_config("data"), load_config("baselines")
     ecfg = EvalConfig.from_yaml(load_config("eval"))
@@ -214,7 +234,11 @@ def main():
     if unknown or not names:
         raise SystemExit(f"실험명 확인: {unknown or '없음'}")
     out_root = root_dir("outputs", dcfg) / "runs" / man["data_version"]
-    D = Data(dcfg, bcfg)
+    profile = None
+    if a.profile:
+        profile = {"name": a.profile, **bcfg["split_profiles"][a.profile]}
+        out_root = out_root / a.profile
+    D = Data(dcfg, bcfg, profile)
     if a.seeds:
         jobs = [(f"{n}_s{sd}", bcfg["experiments"][n], sd) for n in names for sd in a.seeds]
     else:

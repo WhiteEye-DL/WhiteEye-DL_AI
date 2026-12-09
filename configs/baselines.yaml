@@ -4,6 +4,16 @@ common:
   env: A
   train_neg_rate: 0.2          # Train 음성 줄이기(tx_id 해시, 재현 가능). 양성은 모두 사용
   holdout_neg_rate: 0.2        # 내부 홀드아웃(조기 종료용)도 같은 비율로 줄임 → 홀드아웃 AP 는 Val AP 와 척도가 다름
+# 분할 프로필 (--profile 이름). 일 번호: Train 첫날(9/1) = 0. 양 끝 포함.
+# 프로필을 주지 않으면 예비 실험 방식(9/1~4 학습 · 9/5~6 홀드아웃 · 음성 0.2)으로 돈다(12/9 새벽 결과 재현용).
+split_profiles:
+  # 공통 조건 추천안(팀 합의 전): 9/1 은 이력 계산에만, 학습 9/2~5, 내부 검증 9/6, 음성 전체 사용
+  common_v1:     {train_days: [1, 4], holdout_days: [5, 5], train_neg_rate: 1.0, holdout_neg_rate: 1.0}
+  # 통제 실험용: 날짜만 common_v1 로, 음성 표본화(0.2)는 예비 실험과 같게
+  days_only:     {train_days: [1, 4], holdout_days: [5, 5], train_neg_rate: 0.2, holdout_neg_rate: 0.2}
+  # 통제 실험용: 날짜는 예비 실험 그대로(9/1~4 학습), 음성만 전체
+  neg_only:      {train_days: [0, 3], holdout_days: [4, 5], train_neg_rate: 1.0, holdout_neg_rate: 1.0}
+
 lgbm:
   num_leaves: 63
   learning_rate: 0.05
@@ -55,3 +65,14 @@ experiments:
   lgbm_relhist_n400_frac50: {model: lgbm, feature_set: relhist, loss: bce, train_frac: 0.5, params: {early_stopping_rounds: 100000}}
   mlp_relhist_frac25:       {model: mlp, feature_set: relhist, loss: bce, train_frac: 0.25}
   mlp_relhist_frac50:       {model: mlp, feature_set: relhist, loss: bce, train_frac: 0.5}
+  # 12/9 오후 통제 실험 · D 번호 실험 (--profile common_v1 와 함께 실행)
+  # 이재혁 12/8 LightGBM 설정: leaves 31 · min_child 100 · L2 10 · 최대 600회 · 조기 종료 80 (9/6 AP)
+  lgbm_relhist_jh:   {model: lgbm, feature_set: relhist, loss: bce, params: {num_leaves: 31, min_child_samples: 100, reg_lambda: 10, n_estimators: 600, early_stopping_rounds: 80}}
+  D01_lgbm_basic:    {model: lgbm,   feature_set: basic,   loss: bce, params: {num_leaves: 31, min_child_samples: 100, reg_lambda: 10, n_estimators: 600, early_stopping_rounds: 80}}
+  D02_lgbm_hist:     {model: lgbm,   feature_set: hist,    loss: bce, params: {num_leaves: 31, min_child_samples: 100, reg_lambda: 10, n_estimators: 600, early_stopping_rounds: 80}}
+  D03_lgbm_relhist:  {model: lgbm,   feature_set: relhist, loss: bce, params: {num_leaves: 31, min_child_samples: 100, reg_lambda: 10, n_estimators: 600, early_stopping_rounds: 80}}
+  D04_mlp_basic:     {model: mlp,    feature_set: basic,   loss: bce}
+  D05_mlp_relhist:   {model: mlp,    feature_set: relhist, loss: bce}
+  D06_resmlp_relhist: {model: resmlp, feature_set: relhist, loss: bce}
+  # 원인 분석(MLP): 이재혁 12/8 MLP 설정에 가깝게 — 범주 one-hot · 결측 표시, pos_weight 5, lr 2e-3, 128-64, 배치 8192, 최대 25 epoch(인내 4)
+  mlp_relhist_jh:    {model: mlp, feature_set: relhist, loss: weighted_bce, input: catmiss, params: {pos_weight: 5, lr: 0.002, hidden: [128, 64], batch_size: 8192, epochs: 25, patience: 4}}
