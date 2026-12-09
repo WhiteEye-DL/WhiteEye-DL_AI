@@ -14,6 +14,9 @@ split_profiles:
   # 통제 실험용: 날짜는 예비 실험 그대로(9/1~4 학습), 음성만 전체
   neg_only:      {train_days: [0, 3], holdout_days: [4, 5], train_neg_rate: 1.0, holdout_neg_rate: 1.0}
 
+# lgbm 기본값은 12/9 새벽 예비 실험 재현용으로 그대로 둔다(값을 바꾸면 이전 결과가 재현되지 않음).
+# common_v1 의 공식 LightGBM 설정은 아래 D01~D03 항목의 params 다: num_leaves 31 · min_child_samples 100 ·
+# reg_lambda 10(L2 규제) · n_estimators 600 · early_stopping_rounds 80. 새 LightGBM 실험은 이 params 를 복사해 쓴다.
 lgbm:
   num_leaves: 63
   learning_rate: 0.05
