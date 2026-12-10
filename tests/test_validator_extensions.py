@@ -248,6 +248,64 @@ def test_checks_can_mention_case_tx_without_refs(cases):
     assert "UNKNOWN_TX_ID" in run(cases["C1"], additional_checks=["TX5100의 수취 계좌를 확인하세요."]).codes()
 
 
+# ============================================================================ B-2. 근거 지지(12/9)
+@pytest.mark.parametrize("case,text,refs,bad", [
+    ("C2", "TX7002는 3,500달러를 보낸 거래입니다.", ["tx:7002.amount_paid"], True),        # 통화(유로)
+    ("C2", "TX7002는 3,500유로를 보낸 거래입니다.", ["tx:7002.amount_paid"], False),
+    ("C1", "TX4996은 수표로 보낸 거래입니다.", ["tx:4996.payment_format"], True),           # 결제 방식(ACH)
+    ("C1", "TX4996은 ACH로 보낸 거래입니다.", ["tx:4996.payment_format"], False),
+    ("C1", "TX4995는 905번 은행 계좌로 보낸 거래입니다.", ["tx:4995.receiver"], True),      # 은행(904)
+    ("C1", "TX4995는 904번 은행 계좌로 보낸 거래입니다.", ["tx:4995.receiver"], False),
+])
+def test_attr_mismatch(cases, case, text, refs, bad):
+    r = run(cases[case], facts=[{"text": text, "refs": refs}])
+    assert ("ATTR_MISMATCH" in r.codes()) is bad and r.ok is (not bad), [i.to_dict() for i in r.issues]
+
+
+def test_account_and_time_of_other_tx(cases):
+    c1 = cases["C1"]
+    assert "RELATION_MISMATCH" in run(c1, facts=[{"text": "TX4996의 수취 계좌는 904:C0003입니다.",
+                                                  "refs": ["tx:4996.receiver"]}]).codes()
+    assert "RELATION_MISMATCH" in run(c1, facts=[{"text": "TX4995는 903:Z0009 계좌가 받은 돈입니다.",
+                                                  "refs": ["tx:4995.receiver"]}]).codes()
+    assert "DATETIME_MISMATCH" in run(c1, facts=[{"text": "TX4996은 08:10에 보낸 거래입니다.",
+                                                  "refs": ["tx:4996.receiver"]}]).codes()
+    assert run(c1, facts=[{"text": "TX4996은 09:05에 905:D0004 계좌로 보낸 거래입니다.", "refs": ["tx:4996.receiver"]}]).ok
+
+
+def test_weak_support(cases):
+    c1, c2 = cases["C1"], cases["C2"]
+    weak = run(c1, inferences=[{"text": "같은 계좌가 수차례 돈을 내보냈습니다.", "basis_refs": ["tx:4996.amount_paid"]}])
+    assert weak.blocked() == {"inferences[0]": ["WEAK_SUPPORT"]}
+    assert run(c1, inferences=[{"text": "같은 계좌가 여러 곳으로 돈을 내보냈습니다.", "basis_refs": ["crit:1.n_receivers"]}]).ok
+    assert run(c1, inferences=[{"text": "TX4995, TX4996으로 여러 차례 보냈습니다.",
+                                "basis_refs": ["tx:4995.amount_paid", "tx:4996.amount_paid"]}]).ok
+    assert "WEAK_SUPPORT" in run(c2, facts=[{"text": "이번 송금은 평소보다 금액이 급증했습니다.",
+                                             "refs": ["crit:4.multiple"]}]).codes()     # 기준선은 있으나 ④ 해당 아님
+    assert run(c2, facts=[{"text": "이번 송금은 평소 송금액의 1.2배입니다.", "refs": ["crit:4.multiple"]}]).ok
+
+
+def test_after_target_tx_not_inference_evidence(cases):
+    r = run(cases["C1"], inferences=[{"text": "TX5010까지 보면 분산 송금으로 보입니다.",
+                                      "basis_refs": ["crit:1.n_receivers", "tx:5010.receiver"]}])
+    assert "AFTER_TARGET_AS_EVIDENCE" in r.codes()
+    assert "FUTURE_REFERENCE" in run(cases["C1"], facts=[{"text": "같은 계좌는 13:10에 다시 보냈습니다.", "refs": []}]).codes()
+    assert "FUTURE_REFERENCE" in run(cases["C3"], facts=[{"text": "대상 거래 5시간 뒤 다시 보냈습니다.", "refs": []}]).codes()
+
+
+@pytest.mark.parametrize("doc,quote,purpose,bad", [
+    ("FTRA_Act-제20조-1", "3천만원 이하의 과태료를 부과한다", "미보고 시 5천만원 이하 과태료", True),
+    ("FTRA_Act-제20조-1", "3천만원 이하의 과태료를 부과한다", "미보고 시 3천만원 이상 과태료", True),
+    ("FTRA_Act-제20조-1", "3천만원 이하의 과태료를 부과한다", "미보고 시 3천만원 이하 과태료", False),
+    ("FTRA_Act-제4조-2", "다른 사람에게 누설하여서는 아니 된다", "보고 사실은 상대방에게 알릴 수 있음", True),
+    ("FTRA_Act-제4조-2", "다른 사람에게 누설하여서는 아니 된다", "보고 사실 누설 금지", False),
+])
+def test_citation_misread(doc, quote, purpose, bad):
+    r = Result()
+    check_citations([{"doc_id": doc, "purpose": purpose, "quote": quote}], r, DEFAULT_REGISTRY, LAWS)
+    assert ("CITATION_MISREAD" in r.codes()) is bad, [i.to_dict() for i in r.issues]
+
+
 # ============================================================================ C. 추적 정보
 def test_result_serializable_and_blocked(cases):
     r = run(cases["C1"], facts=[{"text": "TX5001은 2,400달러를 보낸 거래입니다.", "refs": ["tx:5001.amount_paid"]}],

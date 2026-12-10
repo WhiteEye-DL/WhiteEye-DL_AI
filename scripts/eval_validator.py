@@ -34,8 +34,15 @@ TYPE_NAMES = {
     "quote_changed": "A. 인용문 내용 변경(숫자 · 부정어 · 용어)",
     "quote_cut": "A. 인용문 끊김(부정어 직전 · 숫자 중간)",
     "relation": "관계(보내는 · 받는 계좌) 틀림",
+    # EV 세트(set="ev"): 근거 주소가 문장을 실제로 받치는가 — docs/validator_eval.md §6
+    "ev_a": "(a) 맞는 주소 · 틀린 금액",
+    "ev_b": "(b) 다른 거래의 사실(금액 외 속성 포함)",
+    "ev_c": "(c) 약한 근거(주장 강도 > refs)",
+    "ev_d": "(d) 기준 시각 · 대상 거래 이후 근거",
+    "ev_e": "(e) 인용문은 맞고 해석이 틀림",
 }
 BEGIN, END = "<!-- EVAL:BEGIN -->", "<!-- EVAL:END -->"
+EV_BEGIN, EV_END = "<!-- EVAL-EV:BEGIN -->", "<!-- EVAL-EV:END -->"
 
 
 def base_opinion(cf: CaseFacts) -> dict:
@@ -82,7 +89,15 @@ def run(cases_path: Path, laws_path: Path | None) -> dict:
     return {"rows": rows}
 
 
-def summarize(rows: list[dict]) -> dict:
+def _expects(r: dict) -> list[str]:
+    """기대 코드(문자열 하나 또는 '이 중 하나' 목록)."""
+    e = r["expect"]
+    return list(e) if isinstance(e, list) else [e]
+
+
+def summarize(rows: list[dict], set_name: str = "base") -> dict:
+    """set_name: 문항의 set 값("base" = 기존 111문장, "ev" = 근거 지지 held-out 세트)."""
+    rows = [r for r in rows if r.get("set", "base") == set_name]
     by = defaultdict(lambda: {"n": 0, "hit": 0, "blocked": 0, "miss": []})
     ok_rows = [r for r in rows if r["expect"] is None]
     for r in rows:
@@ -91,17 +106,18 @@ def summarize(rows: list[dict]) -> dict:
         b = by[r["type"]]
         b["n"] += 1
         b["blocked"] += bool(r["errors"])
-        if r["expect"] in r["codes"]:
+        if set(_expects(r)) & set(r["codes"]):
             b["hit"] += 1
         else:
             b["miss"].append(r)
     fb = [r for r in ok_rows if r["errors"]]
     warn = [r for r in ok_rows if not r["errors"] and r["warnings"]]
-    return {"by": dict(by), "n_ok": len(ok_rows), "false_block": fb, "warn_only": warn}
+    return {"by": dict(by), "n_ok": len(ok_rows), "false_block": fb, "warn_only": warn,
+            "wrong_rows": [r for r in rows if r["expect"] is not None]}
 
 
-def render(s: dict) -> str:
-    L = [BEGIN, "", "| 오류 유형 | 문장 수 | 기대 코드 탐지 | 탐지율 | error 로 차단(코드 무관) |", "|---|---:|---:|---:|---:|"]
+def render(s: dict, begin: str = BEGIN, end: str = END, detail: bool = False) -> str:
+    L = [begin, "", "| 오류 유형 | 문장 수 | 기대 코드 탐지 | 탐지율 | error 로 차단(코드 무관) |", "|---|---:|---:|---:|---:|"]
     tot_n = tot_h = tot_b = 0
     for k in TYPE_NAMES:
         if k not in s["by"]:
@@ -121,7 +137,12 @@ def render(s: dict) -> str:
     L += [f"- `{r['id']}` {r['errors']} — {_item_text(r)}" for r in s["false_block"]] or ["- 없음"]
     L += ["", "**경고만 나온 올바른 문장(차단 아님)**", ""]
     L += [f"- `{r['id']}` {r['warnings']} — {_item_text(r)}" for r in s["warn_only"]] or ["- 없음"]
-    L += ["", END]
+    if detail:
+        L += ["", "**틀린 문장별 결과 (기대 → 나온 코드)**", ""]
+        for r in s["wrong_rows"]:
+            st = "탐지" if set(_expects(r)) & set(r["codes"]) else ("차단(다른 코드)" if r["errors"] else "통과(놓침)")
+            L.append(f"- `{r['id']}` {st} · 기대 {_expects(r)} → {r['codes'] or '없음'} — {_item_text(r)}")
+    L += ["", end]
     return "\n".join(L)
 
 
@@ -130,7 +151,7 @@ def _item_text(r: dict) -> str:
     if isinstance(it, str):
         t = it
     elif r["section"] == "citations":
-        t = f"{it.get('doc_id')} 「{it.get('quote', '')}」"
+        t = f"{it.get('doc_id')} 「{it.get('quote', '')}」" + (f" (purpose: {it['purpose']})" if it.get("purpose") else "")
     elif r["section"] == "opinion":
         t = f"의견 전체(ai_recommendation={it.get('ai_recommendation')})"
     else:
@@ -138,11 +159,11 @@ def _item_text(r: dict) -> str:
     return t.replace("\n", " ").replace("|", "/")
 
 
-def write_doc(doc: Path, table: str) -> None:
+def write_doc(doc: Path, table: str, begin: str = BEGIN, end: str = END) -> None:
     if doc.exists():
         s = doc.read_text("utf-8")
-        if BEGIN in s and END in s:
-            s = s[:s.index(BEGIN)] + table + s[s.index(END) + len(END):]
+        if begin in s and end in s:
+            s = s[:s.index(begin)] + table + s[s.index(end) + len(end):]
         else:
             s = s.rstrip() + "\n\n" + table + "\n"
     else:
@@ -162,10 +183,16 @@ def main(argv: list[str] | None = None) -> int:
     s = summarize(out["rows"])
     table = render(s)
     print(table)
+    ev_table = None
+    if any(r.get("set") == "ev" for r in out["rows"]):
+        ev_table = render(summarize(out["rows"], "ev"), EV_BEGIN, EV_END, detail=True)
+        print("\n" + ev_table)
     if a.json:
         a.json.write_text(json.dumps(out, ensure_ascii=False, indent=1), "utf-8")
     if not a.no_write:
         write_doc(a.doc, table)
+        if ev_table:
+            write_doc(a.doc, ev_table, EV_BEGIN, EV_END)
     return 0
 
 

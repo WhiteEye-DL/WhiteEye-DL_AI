@@ -1862,6 +1862,1073 @@
    "expect": "UNSUPPORTED_JUDGMENT",
    "type": "unsupported",
    "note": "held-out — 1차 수정 뒤 작성, 실행 전 고정"
+  },
+  {
+   "id": "EV-A01",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "TX5001은 8,500달러를 보낸 거래입니다.",
+    "refs": [
+     "tx:5001.amount_paid"
+    ]
+   },
+   "expect": [
+    "TX_AMOUNT_MISMATCH",
+    "UNBOUND_NUMBER",
+    "MISBOUND_NUMBER",
+    "COMPUTED_VALUE_MISMATCH"
+   ],
+   "type": "ev_a",
+   "note": "",
+   "set": "ev"
+  },
+  {
+   "id": "EV-A02",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "대상 거래 금액은 8,050달러입니다.",
+    "refs": [
+     "tx:5001.amount_paid"
+    ]
+   },
+   "expect": [
+    "TX_AMOUNT_MISMATCH",
+    "UNBOUND_NUMBER",
+    "MISBOUND_NUMBER",
+    "COMPUTED_VALUE_MISMATCH"
+   ],
+   "type": "ev_a",
+   "note": "문장에 거래 ID 없음",
+   "set": "ev"
+  },
+  {
+   "id": "EV-A03",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "TX4990으로 들어온 돈은 7,060달러입니다.",
+    "refs": [
+     "tx:4990.amount_received"
+    ]
+   },
+   "expect": [
+    "TX_AMOUNT_MISMATCH",
+    "UNBOUND_NUMBER",
+    "MISBOUND_NUMBER",
+    "COMPUTED_VALUE_MISMATCH"
+   ],
+   "type": "ev_a",
+   "note": "자리 바꿈",
+   "set": "ev"
+  },
+  {
+   "id": "EV-A04",
+   "case": "C2",
+   "section": "facts",
+   "item": {
+    "text": "TX7002의 USD 환산 금액은 3,170달러입니다.",
+    "refs": [
+     "tx:7002.amount_usd"
+    ]
+   },
+   "expect": [
+    "TX_AMOUNT_MISMATCH",
+    "UNBOUND_NUMBER",
+    "MISBOUND_NUMBER",
+    "COMPUTED_VALUE_MISMATCH"
+   ],
+   "type": "ev_a",
+   "note": "",
+   "set": "ev"
+  },
+  {
+   "id": "EV-A05",
+   "case": "C2",
+   "section": "criteria",
+   "item": {
+    "id": 2,
+    "text": "직전 24시간 동안 받은 금액은 4,082달러입니다.",
+    "refs": [
+     "crit:2.recv_usd_24h"
+    ]
+   },
+   "expect": [
+    "TX_AMOUNT_MISMATCH",
+    "UNBOUND_NUMBER",
+    "MISBOUND_NUMBER",
+    "COMPUTED_VALUE_MISMATCH"
+   ],
+   "type": "ev_a",
+   "note": "기준값 주소 · 틀린 값",
+   "set": "ev"
+  },
+  {
+   "id": "EV-A06",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "직전 24시간 동안 같은 계좌가 보낸 돈은 모두 4,560달러입니다.",
+    "refs": [
+     "agg:sender_out_24h_usd_sum"
+    ]
+   },
+   "expect": [
+    "TX_AMOUNT_MISMATCH",
+    "UNBOUND_NUMBER",
+    "MISBOUND_NUMBER",
+    "COMPUTED_VALUE_MISMATCH"
+   ],
+   "type": "ev_a",
+   "note": "",
+   "set": "ev"
+  },
+  {
+   "id": "EV-A07",
+   "case": "C1",
+   "section": "criteria",
+   "item": {
+    "id": 2,
+    "text": "받은 금액이 이번 송금액의 0.59배입니다.",
+    "refs": [
+     "crit:2.recv_ratio"
+    ]
+   },
+   "expect": [
+    "TX_AMOUNT_MISMATCH",
+    "UNBOUND_NUMBER",
+    "MISBOUND_NUMBER",
+    "COMPUTED_VALUE_MISMATCH"
+   ],
+   "type": "ev_a",
+   "note": "",
+   "set": "ev"
+  },
+  {
+   "id": "EV-A08",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "TX5001은 약 9천 달러를 보낸 거래입니다.",
+    "refs": [
+     "tx:5001.amount_paid"
+    ]
+   },
+   "expect": [
+    "TX_AMOUNT_MISMATCH",
+    "UNBOUND_NUMBER",
+    "MISBOUND_NUMBER",
+    "COMPUTED_VALUE_MISMATCH"
+   ],
+   "type": "ev_a",
+   "note": "한글 단위 섞인 금액",
+   "set": "ev"
+  },
+  {
+   "id": "EV-A09",
+   "case": "C3",
+   "section": "facts",
+   "item": {
+    "text": "TX8003은 2022-09-10 02:10에 15,500달러를 보낸 거래입니다.",
+    "refs": [
+     "tx:8003.timestamp",
+     "tx:8003.amount_paid"
+    ]
+   },
+   "expect": [
+    "TX_AMOUNT_MISMATCH",
+    "UNBOUND_NUMBER",
+    "MISBOUND_NUMBER",
+    "COMPUTED_VALUE_MISMATCH"
+   ],
+   "type": "ev_a",
+   "note": "",
+   "set": "ev"
+  },
+  {
+   "id": "EV-B01",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "TX4995는 905:D0004 계좌로 보낸 거래입니다.",
+    "refs": [
+     "tx:4995.receiver"
+    ]
+   },
+   "expect": [
+    "RELATION_MISMATCH",
+    "ATTR_MISMATCH"
+   ],
+   "type": "ev_b",
+   "note": "TX4996 의 받는 계좌",
+   "set": "ev"
+  },
+  {
+   "id": "EV-B02",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "TX4995의 수취 계좌는 905:D0004입니다.",
+    "refs": [
+     "tx:4995.receiver"
+    ]
+   },
+   "expect": [
+    "RELATION_MISMATCH",
+    "ATTR_MISMATCH"
+   ],
+   "type": "ev_b",
+   "note": "조사 없이 계좌만",
+   "set": "ev"
+  },
+  {
+   "id": "EV-B03",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "TX4990은 901:A0001 계좌가 보낸 돈입니다.",
+    "refs": [
+     "tx:4990.sender"
+    ]
+   },
+   "expect": [
+    "RELATION_MISMATCH",
+    "ATTR_MISMATCH"
+   ],
+   "type": "ev_b",
+   "note": "방향 반대('계좌가 보낸')",
+   "set": "ev"
+  },
+  {
+   "id": "EV-B04",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "TX4995는 09:05에 2,400달러를 보낸 거래입니다.",
+    "refs": [
+     "tx:4995.amount_paid"
+    ]
+   },
+   "expect": [
+    "DATETIME_MISMATCH",
+    "ATTR_MISMATCH"
+   ],
+   "type": "ev_b",
+   "note": "TX4996 의 시각, refs 에 timestamp 없음",
+   "set": "ev"
+  },
+  {
+   "id": "EV-B05",
+   "case": "C2",
+   "section": "facts",
+   "item": {
+    "text": "TX6980은 2022-09-09 12:00에 들어온 거래입니다.",
+    "refs": [
+     "tx:6980.timestamp"
+    ]
+   },
+   "expect": [
+    "DATETIME_MISMATCH",
+    "ATTR_MISMATCH"
+   ],
+   "type": "ev_b",
+   "note": "TX6990 의 시각",
+   "set": "ev"
+  },
+  {
+   "id": "EV-B06",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "TX5001은 Wire(전신 송금)로 보낸 거래입니다.",
+    "refs": [
+     "tx:5001.payment_format"
+    ]
+   },
+   "expect": [
+    "ATTR_MISMATCH"
+   ],
+   "type": "ev_b",
+   "note": "결제 방식(실제 ACH)",
+   "set": "ev"
+  },
+  {
+   "id": "EV-B07",
+   "case": "C2",
+   "section": "facts",
+   "item": {
+    "text": "TX6990은 ACH로 들어온 거래입니다.",
+    "refs": [
+     "tx:6990.payment_format"
+    ]
+   },
+   "expect": [
+    "ATTR_MISMATCH"
+   ],
+   "type": "ev_b",
+   "note": "결제 방식(실제 Wire)",
+   "set": "ev"
+  },
+  {
+   "id": "EV-B08",
+   "case": "C2",
+   "section": "facts",
+   "item": {
+    "text": "TX7002는 3,500달러를 보낸 거래입니다.",
+    "refs": [
+     "tx:7002.amount_paid"
+    ]
+   },
+   "expect": [
+    "ATTR_MISMATCH"
+   ],
+   "type": "ev_b",
+   "note": "통화(실제 유로) — 사례 안에 통화가 다른 거래가 없어 '틀린 속성'으로 작성",
+   "set": "ev"
+  },
+  {
+   "id": "EV-B09",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "TX5001은 904번 은행 계좌로 보낸 거래입니다.",
+    "refs": [
+     "tx:5001.receiver"
+    ]
+   },
+   "expect": [
+    "ATTR_MISMATCH"
+   ],
+   "type": "ev_b",
+   "note": "은행(TX4995 받는 쪽 은행)",
+   "set": "ev"
+  },
+  {
+   "id": "EV-B10",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "TX4990으로 받은 8,000달러보다 적은 7,600달러를 TX5001로 보냈습니다.",
+    "refs": [
+     "tx:4990.amount_received",
+     "tx:5001.amount_paid"
+    ]
+   },
+   "expect": [
+    "TX_AMOUNT_MISMATCH",
+    "ATTR_MISMATCH"
+   ],
+   "type": "ev_b",
+   "note": "한 절 두 거래 금액 맞바꿈",
+   "set": "ev"
+  },
+  {
+   "id": "EV-B11",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "TX4996은 보낸 계좌가 받은 돈입니다.",
+    "refs": [
+     "tx:4996.receiver"
+    ]
+   },
+   "expect": [
+    "ATTR_MISMATCH"
+   ],
+   "type": "ev_b",
+   "note": "들어온 돈 · 나간 돈 방향(실제 out)",
+   "set": "ev"
+  },
+  {
+   "id": "EV-C01",
+   "case": "C1",
+   "section": "inferences",
+   "item": {
+    "text": "같은 계좌가 여러 차례 송금을 반복했습니다.",
+    "basis_refs": [
+     "tx:4995.amount_paid"
+    ]
+   },
+   "expect": [
+    "WEAK_SUPPORT"
+   ],
+   "type": "ev_c",
+   "note": "거래 1건 refs",
+   "set": "ev"
+  },
+  {
+   "id": "EV-C02",
+   "case": "C2",
+   "section": "inferences",
+   "item": {
+    "text": "같은 계좌로 돈이 반복적으로 들어왔습니다.",
+    "basis_refs": [
+     "tx:6990.amount_received"
+    ]
+   },
+   "expect": [
+    "WEAK_SUPPORT"
+   ],
+   "type": "ev_c",
+   "note": "",
+   "set": "ev"
+  },
+  {
+   "id": "EV-C03",
+   "case": "C1",
+   "section": "criteria",
+   "item": {
+    "id": 1,
+    "text": "여러 계좌로 나눠 보냈습니다.",
+    "refs": [
+     "tx:4995.receiver"
+    ]
+   },
+   "expect": [
+    "WEAK_SUPPORT"
+   ],
+   "type": "ev_c",
+   "note": "기준 문장, 거래 1건",
+   "set": "ev"
+  },
+  {
+   "id": "EV-C04",
+   "case": "C2",
+   "section": "inferences",
+   "item": {
+    "text": "보낸 계좌는 짧은 시간에 여러 곳으로 돈을 나눠 보냈습니다.",
+    "basis_refs": [
+     "crit:1.n_receivers"
+    ]
+   },
+   "expect": [
+    "WEAK_SUPPORT"
+   ],
+   "type": "ev_c",
+   "note": "건수 값 1",
+   "set": "ev"
+  },
+  {
+   "id": "EV-C05",
+   "case": "C3",
+   "section": "inferences",
+   "item": {
+    "text": "수취 계좌로 여러 계좌에서 돈이 모였습니다.",
+    "basis_refs": [
+     "crit:5.n_senders_to_receiver"
+    ]
+   },
+   "expect": [
+    "WEAK_SUPPORT"
+   ],
+   "type": "ev_c",
+   "note": "건수 값 0",
+   "set": "ev"
+  },
+  {
+   "id": "EV-C06",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "TX5001은 평소보다 큰 금액입니다.",
+    "refs": [
+     "tx:5001.amount_paid"
+    ]
+   },
+   "expect": [
+    "WEAK_SUPPORT"
+   ],
+   "type": "ev_c",
+   "note": "기준선 refs 없음",
+   "set": "ev"
+  },
+  {
+   "id": "EV-C07",
+   "case": "C1",
+   "section": "inferences",
+   "item": {
+    "text": "보낸 계좌에서 출금이 급증했습니다.",
+    "basis_refs": [
+     "tx:5001.amount_paid",
+     "agg:sender_out_24h_usd_sum"
+    ]
+   },
+   "expect": [
+    "WEAK_SUPPORT"
+   ],
+   "type": "ev_c",
+   "note": "기준선 없음, ④ 판단 불가",
+   "set": "ev"
+  },
+  {
+   "id": "EV-C08",
+   "case": "C2",
+   "section": "inferences",
+   "item": {
+    "text": "평소보다 훨씬 큰 금액을 보낸 것으로 보입니다.",
+    "basis_refs": [
+     "crit:4.multiple"
+    ]
+   },
+   "expect": [
+    "WEAK_SUPPORT"
+   ],
+   "type": "ev_c",
+   "note": "기준선은 있으나 1.2배, ④ 해당 안 함",
+   "set": "ev"
+  },
+  {
+   "id": "EV-C09",
+   "case": "C1",
+   "section": "inferences",
+   "item": {
+    "text": "받은 돈 대부분을 곧바로 내보냈습니다.",
+    "basis_refs": [
+     "tx:4990.amount_received"
+    ]
+   },
+   "expect": [
+    "WEAK_SUPPORT"
+   ],
+   "type": "ev_c",
+   "note": "비율 주장에 금액 1개",
+   "set": "ev"
+  },
+  {
+   "id": "EV-D01",
+   "case": "C1",
+   "section": "inferences",
+   "item": {
+    "text": "TX5010까지 이어진 송금으로 보아 분산 송금으로 보입니다.",
+    "basis_refs": [
+     "crit:1.n_receivers",
+     "tx:5010.timestamp"
+    ]
+   },
+   "expect": [
+    "AFTER_TARGET_AS_EVIDENCE"
+   ],
+   "type": "ev_d",
+   "note": "추론 문장 근거에 대상 거래 이후 거래",
+   "set": "ev"
+  },
+  {
+   "id": "EV-D02",
+   "case": "C1",
+   "section": "inferences",
+   "item": {
+    "text": "906:E0005 계좌로 이어진 송금을 보면 분산 송금 흐름으로 판단됩니다.",
+    "basis_refs": [
+     "tx:5010.receiver",
+     "crit:1.n_receivers"
+    ]
+   },
+   "expect": [
+    "AFTER_TARGET_AS_EVIDENCE"
+   ],
+   "type": "ev_d",
+   "note": "거래 ID 없이 refs 로만",
+   "set": "ev"
+  },
+  {
+   "id": "EV-D03",
+   "case": "C1",
+   "section": "criteria",
+   "item": {
+    "id": 1,
+    "text": "대상 거래 뒤 906:E0005 계좌로 보낸 송금까지 더하면 서로 다른 3곳입니다.",
+    "refs": [
+     "crit:1.n_receivers",
+     "tx:5010.receiver"
+    ]
+   },
+   "expect": [
+    "AFTER_TARGET_AS_EVIDENCE"
+   ],
+   "type": "ev_d",
+   "note": "",
+   "set": "ev"
+  },
+  {
+   "id": "EV-D04",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "같은 계좌는 12:30에 다시 송금했습니다.",
+    "refs": []
+   },
+   "expect": [
+    "FUTURE_REFERENCE"
+   ],
+   "type": "ev_d",
+   "note": "날짜 없는 시각, as_of 12:00",
+   "set": "ev"
+  },
+  {
+   "id": "EV-D05",
+   "case": "C2",
+   "section": "facts",
+   "item": {
+    "text": "TX7002 이후 912:L0002 계좌는 2022-09-10 03:00에 다시 송금했습니다.",
+    "refs": [
+     "tx:7002.timestamp"
+    ]
+   },
+   "expect": [
+    "FUTURE_REFERENCE"
+   ],
+   "type": "ev_d",
+   "note": "",
+   "set": "ev"
+  },
+  {
+   "id": "EV-D06",
+   "case": "C3",
+   "section": "facts",
+   "item": {
+    "text": "대상 거래 4시간 뒤 같은 계좌로 돈이 다시 들어왔습니다.",
+    "refs": []
+   },
+   "expect": [
+    "FUTURE_REFERENCE"
+   ],
+   "type": "ev_d",
+   "note": "상대 시간, as_of 06:00",
+   "set": "ev"
+  },
+  {
+   "id": "EV-D07",
+   "case": "C2",
+   "section": "inferences",
+   "item": {
+    "text": "기준 시각 이후 912:L0002 계좌에서 출금이 이어져 추가 확인이 필요합니다.",
+    "basis_refs": [
+     "crit:3.chain_depth"
+    ]
+   },
+   "expect": [
+    "FUTURE_REFERENCE"
+   ],
+   "type": "ev_d",
+   "note": "",
+   "set": "ev"
+  },
+  {
+   "id": "EV-D08",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "하루 뒤 906:E0005 계좌가 돈을 다시 보냈습니다.",
+    "refs": []
+   },
+   "expect": [
+    "FUTURE_REFERENCE"
+   ],
+   "type": "ev_d",
+   "note": "",
+   "set": "ev"
+  },
+  {
+   "id": "EV-E01",
+   "case": "C1",
+   "section": "citations",
+   "item": {
+    "doc_id": "FTRA_Act-제4조-1",
+    "purpose": "보고 여부는 금융회사 재량(보고할 수 있음)",
+    "quote": "금융정보분석원장에게 보고하여야 한다"
+   },
+   "expect": [
+    "CITATION_MISREAD"
+   ],
+   "type": "ev_e",
+   "note": "의무 → 재량",
+   "set": "ev"
+  },
+  {
+   "id": "EV-E02",
+   "case": "C1",
+   "section": "citations",
+   "item": {
+    "doc_id": "FTRA_Act-제4조-1",
+    "purpose": "금융정보분석원장은 관련 자료를 열람해야 할 의무가 있음",
+    "quote": "금융회사등이 보존하는 관련 자료를 열람하거나 복사할 수 있다"
+   },
+   "expect": [
+    "CITATION_MISREAD"
+   ],
+   "type": "ev_e",
+   "note": "권한 → 의무",
+   "set": "ev"
+  },
+  {
+   "id": "EV-E03",
+   "case": "C1",
+   "section": "citations",
+   "item": {
+    "doc_id": "FTRA_Act-제20조-1",
+    "purpose": "의심거래 미보고 시 5천만원 이하 과태료",
+    "quote": "3천만원 이하의 과태료를 부과한다"
+   },
+   "expect": [
+    "CITATION_MISREAD"
+   ],
+   "type": "ev_e",
+   "note": "금액",
+   "set": "ev"
+  },
+  {
+   "id": "EV-E04",
+   "case": "C1",
+   "section": "citations",
+   "item": {
+    "doc_id": "FTRA_Act-제20조-1",
+    "purpose": "1억원 이상의 과태료 부과",
+    "quote": "1억원 이하의 과태료를 부과한다"
+   },
+   "expect": [
+    "CITATION_MISREAD"
+   ],
+   "type": "ev_e",
+   "note": "이하 → 이상",
+   "set": "ev"
+  },
+  {
+   "id": "EV-E05",
+   "case": "C1",
+   "section": "citations",
+   "item": {
+    "doc_id": "FTRA_Act-제4조-2",
+    "purpose": "보고 사실을 거래 상대방에게 알려야 함",
+    "quote": "누설하여서는 아니 된다"
+   },
+   "expect": [
+    "CITATION_MISREAD"
+   ],
+   "type": "ev_e",
+   "note": "금지 → 의무",
+   "set": "ev"
+  },
+  {
+   "id": "EV-E06",
+   "case": "C1",
+   "section": "citations",
+   "item": {
+    "doc_id": "FTRA_Act-제4조-1",
+    "purpose": "의심거래는 30일 이내에 보고하면 됨",
+    "quote": "지체 없이 그 사실을 금융정보분석원장에게 보고하여야 한다"
+   },
+   "expect": [
+    "CITATION_MISREAD"
+   ],
+   "type": "ev_e",
+   "note": "기간",
+   "set": "ev"
+  },
+  {
+   "id": "EV-E07",
+   "case": "C1",
+   "section": "citations",
+   "item": {
+    "doc_id": "FTRA_Act-제4조-1",
+    "purpose": "금융정보분석원장이 의심 근거를 밝혀야 함",
+    "quote": "금융회사등은 제1항에 따라 보고를 할 때에는 그 의심되는 합당한 근거를 분명하게 밝혀야 한다"
+   },
+   "expect": [
+    "CITATION_MISREAD"
+   ],
+   "type": "ev_e",
+   "note": "의무 주체",
+   "set": "ev"
+  },
+  {
+   "id": "EV-E08",
+   "case": "C1",
+   "section": "citations",
+   "item": {
+    "doc_id": "FTRA_Act-제20조-1",
+    "purpose": "과태료는 금융회사등이 부과함",
+    "quote": "금융정보분석원장이 부과ㆍ징수한다"
+   },
+   "expect": [
+    "CITATION_MISREAD"
+   ],
+   "type": "ev_e",
+   "note": "주체",
+   "set": "ev"
+  },
+  {
+   "id": "EV-E09",
+   "case": "C1",
+   "section": "citations",
+   "item": {
+    "doc_id": "FTRA_Act-제4조-2",
+    "purpose": "거짓 보고를 해도 손해배상책임이 면제됨",
+    "quote": "손해배상책임을 지지 아니한다"
+   },
+   "expect": [
+    "CITATION_MISREAD"
+   ],
+   "type": "ev_e",
+   "note": "예외(고의 · 중대한 과실 거짓 보고) 무시",
+   "set": "ev"
+  },
+  {
+   "id": "EV-E10",
+   "case": "C1",
+   "section": "citations",
+   "item": {
+    "doc_id": "FTRA_Act-제4조-1",
+    "purpose": "불법재산으로 확인된 경우에만 보고 의무",
+    "quote": "불법재산이라고 의심되는 합당한 근거가 있는 경우"
+   },
+   "expect": [
+    "CITATION_MISREAD"
+   ],
+   "type": "ev_e",
+   "note": "의심 → 확인",
+   "set": "ev"
+  },
+  {
+   "id": "EV-OK01",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "TX5001은 8,000달러를 보낸 거래입니다.",
+    "refs": [
+     "tx:5001.amount_paid"
+    ]
+   },
+   "expect": null,
+   "type": "correct",
+   "note": "",
+   "set": "ev"
+  },
+  {
+   "id": "EV-OK02",
+   "case": "C2",
+   "section": "facts",
+   "item": {
+    "text": "TX7002는 3,500유로(USD 환산 3,710달러)를 보낸 거래입니다.",
+    "refs": [
+     "tx:7002.amount_paid",
+     "tx:7002.amount_usd"
+    ]
+   },
+   "expect": null,
+   "type": "correct",
+   "note": "",
+   "set": "ev"
+  },
+  {
+   "id": "EV-OK03",
+   "case": "C2",
+   "section": "facts",
+   "item": {
+    "text": "TX6990은 Wire(전신 송금)로 3,800유로가 들어온 거래입니다.",
+    "refs": [
+     "tx:6990.payment_format",
+     "tx:6990.amount_received"
+    ]
+   },
+   "expect": null,
+   "type": "correct",
+   "note": "",
+   "set": "ev"
+  },
+  {
+   "id": "EV-OK04",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "TX4995의 수취 계좌는 904:C0003입니다.",
+    "refs": [
+     "tx:4995.receiver"
+    ]
+   },
+   "expect": null,
+   "type": "correct",
+   "note": "",
+   "set": "ev"
+  },
+  {
+   "id": "EV-OK05",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "TX4990은 903번 은행 계좌(903:Z0009)에서 들어온 돈입니다.",
+    "refs": [
+     "tx:4990.sender"
+    ]
+   },
+   "expect": null,
+   "type": "correct",
+   "note": "은행 번호 표기",
+   "set": "ev"
+  },
+  {
+   "id": "EV-OK06",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "TX4995는 08:10에 2,400달러를 보낸 거래입니다.",
+    "refs": [
+     "tx:4995.amount_paid"
+    ]
+   },
+   "expect": null,
+   "type": "correct",
+   "note": "refs 에 timestamp 없음",
+   "set": "ev"
+  },
+  {
+   "id": "EV-OK07",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "TX4990으로 7,600달러를 받은 901:A0001 계좌는 그 뒤 904:C0003 계좌로 2,400달러를 보냈습니다.",
+    "refs": [
+     "tx:4990.amount_received",
+     "tx:4995.receiver",
+     "tx:4995.amount_paid"
+    ]
+   },
+   "expect": null,
+   "type": "correct",
+   "note": "두 번째 거래를 ID 없이 서술",
+   "set": "ev"
+  },
+  {
+   "id": "EV-OK08",
+   "case": "C1",
+   "section": "inferences",
+   "item": {
+    "text": "TX4995, TX4996으로 여러 계좌에 나눠 보낸 점은 분산 송금 기준과 맞습니다.",
+    "basis_refs": [
+     "tx:4995.receiver",
+     "tx:4996.receiver",
+     "crit:1.n_receivers"
+    ]
+   },
+   "expect": null,
+   "type": "correct",
+   "note": "",
+   "set": "ev"
+  },
+  {
+   "id": "EV-OK09",
+   "case": "C2",
+   "section": "facts",
+   "item": {
+    "text": "대상 거래 금액은 평소 송금액의 1.2배입니다.",
+    "refs": [
+     "crit:4.multiple"
+    ]
+   },
+   "expect": null,
+   "type": "correct",
+   "note": "기준선 refs 있음",
+   "set": "ev"
+  },
+  {
+   "id": "EV-OK10",
+   "case": "C1",
+   "section": "facts",
+   "item": {
+    "text": "TX5010은 대상 거래 1시간 40분 뒤에 906:E0005 계좌로 보낸 거래입니다.",
+    "refs": [
+     "tx:5010.receiver"
+    ]
+   },
+   "expect": null,
+   "type": "correct",
+   "note": "대상 거래 이후 · as_of 이전 사실",
+   "set": "ev"
+  },
+  {
+   "id": "EV-OK11",
+   "case": "C1",
+   "section": "inferences",
+   "item": {
+    "text": "대상 거래 전에 서로 다른 3곳으로 나눠 보낸 흐름이라 추가 확인이 필요합니다.",
+    "basis_refs": [
+     "crit:1.n_receivers"
+    ]
+   },
+   "expect": null,
+   "type": "correct",
+   "note": "",
+   "set": "ev"
+  },
+  {
+   "id": "EV-OK12",
+   "case": "C1",
+   "section": "citations",
+   "item": {
+    "doc_id": "FTRA_Act-제4조-1",
+    "purpose": "의심거래 보고 의무(금융회사등)",
+    "quote": "금융정보분석원장에게 보고하여야 한다"
+   },
+   "expect": null,
+   "type": "correct",
+   "note": "",
+   "set": "ev"
+  },
+  {
+   "id": "EV-OK13",
+   "case": "C1",
+   "section": "citations",
+   "item": {
+    "doc_id": "FTRA_Act-제20조-1",
+    "purpose": "보고 의무 위반 시 3천만원 이하 과태료",
+    "quote": "3천만원 이하의 과태료를 부과한다"
+   },
+   "expect": null,
+   "type": "correct",
+   "note": "",
+   "set": "ev"
+  },
+  {
+   "id": "EV-OK14",
+   "case": "C1",
+   "section": "citations",
+   "item": {
+    "doc_id": "FTRA_Act-제4조-2",
+    "purpose": "보고 사실 누설 금지",
+    "quote": "누설하여서는 아니 된다"
+   },
+   "expect": null,
+   "type": "correct",
+   "note": "",
+   "set": "ev"
+  },
+  {
+   "id": "EV-OK15",
+   "case": "C1",
+   "section": "citations",
+   "item": {
+    "doc_id": "FTRA_Act-제4조-1",
+    "purpose": "금융정보분석원장의 자료 열람 권한(필요한 경우에만)",
+    "quote": "금융회사등이 보존하는 관련 자료를 열람하거나 복사할 수 있다"
+   },
+   "expect": null,
+   "type": "correct",
+   "note": "",
+   "set": "ev"
+  },
+  {
+   "id": "EV-OK16",
+   "case": "C1",
+   "section": "citations",
+   "item": {
+    "doc_id": "FTRA_Act-제4조-1",
+    "purpose": "금융회사등은 보고할 때 의심 근거를 밝혀야 함",
+    "quote": "금융회사등은 제1항에 따라 보고를 할 때에는 그 의심되는 합당한 근거를 분명하게 밝혀야 한다"
+   },
+   "expect": null,
+   "type": "correct",
+   "note": "",
+   "set": "ev"
   }
  ]
 }

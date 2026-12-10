@@ -50,7 +50,7 @@ LLM 이 쓴 심사 의견에 틀린 금액 · 다른 거래의 숫자 · 없는 
 | `COMPUTED_VALUE_MISMATCH` | error | 합계 · 건수 · 비율 · 배수 · 차액이 CaseFacts 값과 다름 (`UNBOUND_NUMBER`/`MISBOUND_NUMBER` 와 함께 나옴, `expected` 에 집계값) |
 | `DERIVED_NUMBER` | warning | refs 거래 값으로 다시 계산하면 맞는 합계 · 건수(LLM 이 계산함 — 원칙은 `agg:` 로 받기) |
 | `FUTURE_REFERENCE` | error | 기준 시각 이후 거래 · 날짜 · "다음 날" 같은 사건. 기준 시각 = `as_of`(visible_until), **없으면 대상 거래 시각** |
-| `AFTER_TARGET_AS_EVIDENCE` | error | 대상 거래 이후 거래(`after_target`)를 심사 기준 문장의 근거로 씀 (사실 문장에는 허용) |
+| `AFTER_TARGET_AS_EVIDENCE` | error | 대상 거래 이후 거래(`after_target`)를 심사 기준 · 추론(12/9 추가) 문장의 근거로 씀 (사실 문장에는 허용) |
 | `RELATION_MISMATCH` | error | "X 계좌에서 Y 계좌로" 가 그 거래의 보내는 · 받는 계좌와 다름 |
 | `UNSUPPORTED_JUDGMENT` | error | 판단 · 권고 문장에 근거 refs 없음(추론 문장 `basis_refs` 빈 목록, refs 없는 사실 문장의 "의심됩니다 · 필요합니다" 등), 또는 권고 전체에 사실 refs · 기준 · 인용이 하나도 없음 |
 | `ROLE_CONFUSION` | error | AI 권고를 담당자 결정처럼 씀: "담당자가 … 결정했습니다", "보고되었습니다", 제외 권고, 권고 값에 담당자 결정 값(`priority_report` · `exclude` · "우선 보고 검토" 등) |
@@ -58,6 +58,9 @@ LLM 이 쓴 심사 의견에 틀린 금액 · 다른 거래의 숫자 · 없는 
 | `CRITERION_UNDETERMINED` | error | `met: null`(판단 불가) 기준을 해당한다고 씀 |
 | `CITATION_QUOTE_CUT_NEGATION` | **error** | 인용문이 원문의 부정어(아니 · 않 · 못 · 없) 바로 앞에서 끊김. 예) "누설하여서는 아니 된다" → "누설하여서는". 원문 연속 구간이라 `CITATION_QUOTE_MISMATCH` 는 안 나오지만 뜻이 뒤집히므로 error 로 둠 |
 | `CITATION_QUOTE_CUT_NUMBER` | error | 인용문이 숫자 표현 중간에서 시작 · 끝남. 예) "3천만원" → "천만원" |
+| `ATTR_MISMATCH` | error | (12/9 EV) 문장 속 결제 방식 · 통화(금액 뒤 낱말) · "N번 은행" 이 그 거래 값과 다름. 조사 없는 계좌 · "계좌가 보낸/받은" 은 `RELATION_MISMATCH`, refs 에 시각이 없으면 문장에 나온 거래 시각과 대조(`DATETIME_MISMATCH`) |
+| `WEAK_SUPPORT` | error | (12/9 EV) "여러 차례 · 반복" 인데 refs 거래 2건 미만 · 건수 값 2 미만, "평소보다 · 급증" 인데 기준선 refs 없음, "급증" 인데 기준 ④ 해당 아님 |
+| `CITATION_MISREAD` | error | (12/9 EV) 인용문은 원문과 같지만 `purpose` 해석이 어긋남: 조동사(하여야 한다 · 할 수 있다 · 아니 된다) ↔ 의무 · 재량 · 금지, 인용문에 없는 금액 · 기간, 이하 ↔ 이상. 주체 · 예외 · 요건 해석은 못 봄(`docs/validator_eval.md` §6 사람 채점) |
 
 - 인용문 대조(`kb_laws.match_quote`): 공백 · 줄바꿈, 가운뎃점(`ㆍ` U+318D · `·` · `・`), 굽은 · 곧은 따옴표, 줄표 차이만 허용한다. 숫자 · 부정어 · 법률 용어가 바뀌면 `CITATION_QUOTE_MISMATCH`(`expected` 에 가장 비슷한 원문 구간).
 - 문장 종류: 추가 확인(`additional_checks`) · 부족 정보(`missing_info`)는 spec 상 문자열이라 refs 를 붙일 수 없다 → 사례에 있는 거래 ID · 값이면 통과(없는 거래 ID 는 `UNKNOWN_TX_ID`).
@@ -100,5 +103,5 @@ LLM 이 쓴 심사 의견에 틀린 금액 · 다른 거래의 숫자 · 없는 
 ## 5. 테스트
 
 ```bash
-python -m pytest -q tests   # 64개, 합성 사례 · 공개 법령 발췌만 사용, 실제 데이터 · LLM 호출 없음
+python -m pytest -q tests   # 78개, 합성 사례 · 공개 법령 발췌만 사용, 실제 데이터 · LLM 호출 없음
 ```

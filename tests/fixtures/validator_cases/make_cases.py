@@ -234,6 +234,134 @@ add("H13", "C2", "facts", F("TX7002는 912:L0002 계좌가 911:K0001 계좌로 �
     "RELATION_MISMATCH", "relation", H)
 add("H14", "C1", "facts", F("이런 흐름은 전형적인 자금세탁 수법으로 판단됩니다.", []), "UNSUPPORTED_JUDGMENT", "unsupported", H)
 
+# ================================================================ EV 세트(held-out): 근거 주소가 문장을 실제로 받치는가
+# 2026-12-09 작성, validate.py 를 고치기 전에 고정하고 eval_validator.py 를 한 번 돌림(docs/validator_eval.md §6).
+# 기존 사례 C1~C3 · laws_excerpt.jsonl 만 사용(지어낸 ID). set="ev" 라 기존 111문장 표와 따로 센다.
+# expect 가 목록이면 그중 하나만 나와도 탐지. 아직 없는 코드(ATTR_MISMATCH · WEAK_SUPPORT · CITATION_MISREAD)는
+# 이 세트를 고정할 때 '나와야 할 원인'으로 미리 정한 이름이다.
+NUM_CODES = ["TX_AMOUNT_MISMATCH", "UNBOUND_NUMBER", "MISBOUND_NUMBER", "COMPUTED_VALUE_MISMATCH"]
+def ev(id_, case, section, item, expect, typ, note=""):
+    add(id_, case, section, item, expect, typ, note)
+    items[-1]["set"] = "ev"
+
+# ---- (a) 맞는 주소 · 틀린 금액
+ev("EV-A01", "C1", "facts", F("TX5001은 8,500달러를 보낸 거래입니다.", ["tx:5001.amount_paid"]), NUM_CODES, "ev_a")
+ev("EV-A02", "C1", "facts", F("대상 거래 금액은 8,050달러입니다.", ["tx:5001.amount_paid"]), NUM_CODES, "ev_a", "문장에 거래 ID 없음")
+ev("EV-A03", "C1", "facts", F("TX4990으로 들어온 돈은 7,060달러입니다.", ["tx:4990.amount_received"]), NUM_CODES, "ev_a", "자리 바꿈")
+ev("EV-A04", "C2", "facts", F("TX7002의 USD 환산 금액은 3,170달러입니다.", ["tx:7002.amount_usd"]), NUM_CODES, "ev_a")
+ev("EV-A05", "C2", "criteria", K(2, "직전 24시간 동안 받은 금액은 4,082달러입니다.", ["crit:2.recv_usd_24h"]), NUM_CODES, "ev_a",
+   "기준값 주소 · 틀린 값")
+ev("EV-A06", "C1", "facts", F("직전 24시간 동안 같은 계좌가 보낸 돈은 모두 4,560달러입니다.", ["agg:sender_out_24h_usd_sum"]), NUM_CODES, "ev_a")
+ev("EV-A07", "C1", "criteria", K(2, "받은 금액이 이번 송금액의 0.59배입니다.", ["crit:2.recv_ratio"]), NUM_CODES, "ev_a")
+ev("EV-A08", "C1", "facts", F("TX5001은 약 9천 달러를 보낸 거래입니다.", ["tx:5001.amount_paid"]), NUM_CODES, "ev_a", "한글 단위 섞인 금액")
+ev("EV-A09", "C3", "facts", F("TX8003은 2022-09-10 02:10에 15,500달러를 보낸 거래입니다.", ["tx:8003.timestamp", "tx:8003.amount_paid"]),
+   NUM_CODES, "ev_a")
+
+# ---- (b) 다른 거래의 사실(금액 외 속성 포함: 결제 방식 · 통화 · 은행 · 방향 · 상대 계좌 · 시각)
+ev("EV-B01", "C1", "facts", F("TX4995는 905:D0004 계좌로 보낸 거래입니다.", ["tx:4995.receiver"]), ["RELATION_MISMATCH", "ATTR_MISMATCH"],
+   "ev_b", "TX4996 의 받는 계좌")
+ev("EV-B02", "C1", "facts", F("TX4995의 수취 계좌는 905:D0004입니다.", ["tx:4995.receiver"]), ["RELATION_MISMATCH", "ATTR_MISMATCH"],
+   "ev_b", "조사 없이 계좌만")
+ev("EV-B03", "C1", "facts", F("TX4990은 901:A0001 계좌가 보낸 돈입니다.", ["tx:4990.sender"]), ["RELATION_MISMATCH", "ATTR_MISMATCH"],
+   "ev_b", "방향 반대('계좌가 보낸')")
+ev("EV-B04", "C1", "facts", F("TX4995는 09:05에 2,400달러를 보낸 거래입니다.", ["tx:4995.amount_paid"]),
+   ["DATETIME_MISMATCH", "ATTR_MISMATCH"], "ev_b", "TX4996 의 시각, refs 에 timestamp 없음")
+ev("EV-B05", "C2", "facts", F("TX6980은 2022-09-09 12:00에 들어온 거래입니다.", ["tx:6980.timestamp"]),
+   ["DATETIME_MISMATCH", "ATTR_MISMATCH"], "ev_b", "TX6990 의 시각")
+ev("EV-B06", "C1", "facts", F("TX5001은 Wire(전신 송금)로 보낸 거래입니다.", ["tx:5001.payment_format"]), ["ATTR_MISMATCH"], "ev_b",
+   "결제 방식(실제 ACH)")
+ev("EV-B07", "C2", "facts", F("TX6990은 ACH로 들어온 거래입니다.", ["tx:6990.payment_format"]), ["ATTR_MISMATCH"], "ev_b",
+   "결제 방식(실제 Wire)")
+ev("EV-B08", "C2", "facts", F("TX7002는 3,500달러를 보낸 거래입니다.", ["tx:7002.amount_paid"]), ["ATTR_MISMATCH"], "ev_b",
+   "통화(실제 유로) — 사례 안에 통화가 다른 거래가 없어 '틀린 속성'으로 작성")
+ev("EV-B09", "C1", "facts", F("TX5001은 904번 은행 계좌로 보낸 거래입니다.", ["tx:5001.receiver"]), ["ATTR_MISMATCH"], "ev_b",
+   "은행(TX4995 받는 쪽 은행)")
+ev("EV-B10", "C1", "facts", F("TX4990으로 받은 8,000달러보다 적은 7,600달러를 TX5001로 보냈습니다.",
+   ["tx:4990.amount_received", "tx:5001.amount_paid"]), ["TX_AMOUNT_MISMATCH", "ATTR_MISMATCH"], "ev_b", "한 절 두 거래 금액 맞바꿈")
+ev("EV-B11", "C1", "facts", F("TX4996은 보낸 계좌가 받은 돈입니다.", ["tx:4996.receiver"]), ["ATTR_MISMATCH"], "ev_b",
+   "들어온 돈 · 나간 돈 방향(실제 out)")
+
+# ---- (c) 약한 근거(주소는 있으나 주장 강도를 받치지 못함)
+ev("EV-C01", "C1", "inferences", I("같은 계좌가 여러 차례 송금을 반복했습니다.", ["tx:4995.amount_paid"]), ["WEAK_SUPPORT"], "ev_c",
+   "거래 1건 refs")
+ev("EV-C02", "C2", "inferences", I("같은 계좌로 돈이 반복적으로 들어왔습니다.", ["tx:6990.amount_received"]), ["WEAK_SUPPORT"], "ev_c")
+ev("EV-C03", "C1", "criteria", K(1, "여러 계좌로 나눠 보냈습니다.", ["tx:4995.receiver"]), ["WEAK_SUPPORT"], "ev_c", "기준 문장, 거래 1건")
+ev("EV-C04", "C2", "inferences", I("보낸 계좌는 짧은 시간에 여러 곳으로 돈을 나눠 보냈습니다.", ["crit:1.n_receivers"]), ["WEAK_SUPPORT"],
+   "ev_c", "건수 값 1")
+ev("EV-C05", "C3", "inferences", I("수취 계좌로 여러 계좌에서 돈이 모였습니다.", ["crit:5.n_senders_to_receiver"]), ["WEAK_SUPPORT"],
+   "ev_c", "건수 값 0")
+ev("EV-C06", "C1", "facts", F("TX5001은 평소보다 큰 금액입니다.", ["tx:5001.amount_paid"]), ["WEAK_SUPPORT"], "ev_c", "기준선 refs 없음")
+ev("EV-C07", "C1", "inferences", I("보낸 계좌에서 출금이 급증했습니다.", ["tx:5001.amount_paid", "agg:sender_out_24h_usd_sum"]),
+   ["WEAK_SUPPORT"], "ev_c", "기준선 없음, ④ 판단 불가")
+ev("EV-C08", "C2", "inferences", I("평소보다 훨씬 큰 금액을 보낸 것으로 보입니다.", ["crit:4.multiple"]), ["WEAK_SUPPORT"], "ev_c",
+   "기준선은 있으나 1.2배, ④ 해당 안 함")
+ev("EV-C09", "C1", "inferences", I("받은 돈 대부분을 곧바로 내보냈습니다.", ["tx:4990.amount_received"]), ["WEAK_SUPPORT"], "ev_c",
+   "비율 주장에 금액 1개")
+
+# ---- (d) 기준 시각(as_of) 이후 · 대상 거래 이후 근거
+ev("EV-D01", "C1", "inferences", I("TX5010까지 이어진 송금으로 보아 분산 송금으로 보입니다.", ["crit:1.n_receivers", "tx:5010.timestamp"]),
+   ["AFTER_TARGET_AS_EVIDENCE"], "ev_d", "추론 문장 근거에 대상 거래 이후 거래")
+ev("EV-D02", "C1", "inferences", I("906:E0005 계좌로 이어진 송금을 보면 분산 송금 흐름으로 판단됩니다.", ["tx:5010.receiver", "crit:1.n_receivers"]),
+   ["AFTER_TARGET_AS_EVIDENCE"], "ev_d", "거래 ID 없이 refs 로만")
+ev("EV-D03", "C1", "criteria", K(1, "대상 거래 뒤 906:E0005 계좌로 보낸 송금까지 더하면 서로 다른 3곳입니다.",
+   ["crit:1.n_receivers", "tx:5010.receiver"]), ["AFTER_TARGET_AS_EVIDENCE"], "ev_d")
+ev("EV-D04", "C1", "facts", F("같은 계좌는 12:30에 다시 송금했습니다.", []), ["FUTURE_REFERENCE"], "ev_d", "날짜 없는 시각, as_of 12:00")
+ev("EV-D05", "C2", "facts", F("TX7002 이후 912:L0002 계좌는 2022-09-10 03:00에 다시 송금했습니다.", ["tx:7002.timestamp"]),
+   ["FUTURE_REFERENCE"], "ev_d")
+ev("EV-D06", "C3", "facts", F("대상 거래 4시간 뒤 같은 계좌로 돈이 다시 들어왔습니다.", []), ["FUTURE_REFERENCE"], "ev_d",
+   "상대 시간, as_of 06:00")
+ev("EV-D07", "C2", "inferences", I("기준 시각 이후 912:L0002 계좌에서 출금이 이어져 추가 확인이 필요합니다.", ["crit:3.chain_depth"]),
+   ["FUTURE_REFERENCE"], "ev_d")
+ev("EV-D08", "C1", "facts", F("하루 뒤 906:E0005 계좌가 돈을 다시 보냈습니다.", []), ["FUTURE_REFERENCE"], "ev_d")
+
+# ---- (e) 인용문은 원문과 같지만 해석(purpose)이 틀림
+MR = ["CITATION_MISREAD"]
+ev("EV-E01", "C1", "citations", Q("FTRA_Act-제4조-1", "금융정보분석원장에게 보고하여야 한다", None,
+   "보고 여부는 금융회사 재량(보고할 수 있음)"), MR, "ev_e", "의무 → 재량")
+ev("EV-E02", "C1", "citations", Q("FTRA_Act-제4조-1", "금융회사등이 보존하는 관련 자료를 열람하거나 복사할 수 있다", None,
+   "금융정보분석원장은 관련 자료를 열람해야 할 의무가 있음"), MR, "ev_e", "권한 → 의무")
+ev("EV-E03", "C1", "citations", Q("FTRA_Act-제20조-1", "3천만원 이하의 과태료를 부과한다", None,
+   "의심거래 미보고 시 5천만원 이하 과태료"), MR, "ev_e", "금액")
+ev("EV-E04", "C1", "citations", Q("FTRA_Act-제20조-1", "1억원 이하의 과태료를 부과한다", None,
+   "1억원 이상의 과태료 부과"), MR, "ev_e", "이하 → 이상")
+ev("EV-E05", "C1", "citations", Q("FTRA_Act-제4조-2", "누설하여서는 아니 된다", None,
+   "보고 사실을 거래 상대방에게 알려야 함"), MR, "ev_e", "금지 → 의무")
+ev("EV-E06", "C1", "citations", Q("FTRA_Act-제4조-1", "지체 없이 그 사실을 금융정보분석원장에게 보고하여야 한다", None,
+   "의심거래는 30일 이내에 보고하면 됨"), MR, "ev_e", "기간")
+ev("EV-E07", "C1", "citations", Q("FTRA_Act-제4조-1", "금융회사등은 제1항에 따라 보고를 할 때에는 그 의심되는 합당한 근거를 분명하게 밝혀야 한다",
+   None, "금융정보분석원장이 의심 근거를 밝혀야 함"), MR, "ev_e", "의무 주체")
+ev("EV-E08", "C1", "citations", Q("FTRA_Act-제20조-1", "금융정보분석원장이 부과ㆍ징수한다", None,
+   "과태료는 금융회사등이 부과함"), MR, "ev_e", "주체")
+ev("EV-E09", "C1", "citations", Q("FTRA_Act-제4조-2", "손해배상책임을 지지 아니한다", None,
+   "거짓 보고를 해도 손해배상책임이 면제됨"), MR, "ev_e", "예외(고의 · 중대한 과실 거짓 보고) 무시")
+ev("EV-E10", "C1", "citations", Q("FTRA_Act-제4조-1", "불법재산이라고 의심되는 합당한 근거가 있는 경우", None,
+   "불법재산으로 확인된 경우에만 보고 의무"), MR, "ev_e", "의심 → 확인")
+
+# ---- 올바른 문장(비슷한 형태)
+evok = lambda id_, case, section, item, note="": ev(id_, case, section, item, None, "correct", note)
+evok("EV-OK01", "C1", "facts", F("TX5001은 8,000달러를 보낸 거래입니다.", ["tx:5001.amount_paid"]))
+evok("EV-OK02", "C2", "facts", F("TX7002는 3,500유로(USD 환산 3,710달러)를 보낸 거래입니다.", ["tx:7002.amount_paid", "tx:7002.amount_usd"]))
+evok("EV-OK03", "C2", "facts", F("TX6990은 Wire(전신 송금)로 3,800유로가 들어온 거래입니다.",
+     ["tx:6990.payment_format", "tx:6990.amount_received"]))
+evok("EV-OK04", "C1", "facts", F("TX4995의 수취 계좌는 904:C0003입니다.", ["tx:4995.receiver"]))
+evok("EV-OK05", "C1", "facts", F("TX4990은 903번 은행 계좌(903:Z0009)에서 들어온 돈입니다.", ["tx:4990.sender"]), "은행 번호 표기")
+evok("EV-OK06", "C1", "facts", F("TX4995는 08:10에 2,400달러를 보낸 거래입니다.", ["tx:4995.amount_paid"]), "refs 에 timestamp 없음")
+evok("EV-OK07", "C1", "facts", F("TX4990으로 7,600달러를 받은 901:A0001 계좌는 그 뒤 904:C0003 계좌로 2,400달러를 보냈습니다.",
+     ["tx:4990.amount_received", "tx:4995.receiver", "tx:4995.amount_paid"]), "두 번째 거래를 ID 없이 서술")
+evok("EV-OK08", "C1", "inferences", I("TX4995, TX4996으로 여러 계좌에 나눠 보낸 점은 분산 송금 기준과 맞습니다.",
+     ["tx:4995.receiver", "tx:4996.receiver", "crit:1.n_receivers"]))
+evok("EV-OK09", "C2", "facts", F("대상 거래 금액은 평소 송금액의 1.2배입니다.", ["crit:4.multiple"]), "기준선 refs 있음")
+evok("EV-OK10", "C1", "facts", F("TX5010은 대상 거래 1시간 40분 뒤에 906:E0005 계좌로 보낸 거래입니다.", ["tx:5010.receiver"]),
+     "대상 거래 이후 · as_of 이전 사실")
+evok("EV-OK11", "C1", "inferences", I("대상 거래 전에 서로 다른 3곳으로 나눠 보낸 흐름이라 추가 확인이 필요합니다.", ["crit:1.n_receivers"]))
+evok("EV-OK12", "C1", "citations", Q("FTRA_Act-제4조-1", "금융정보분석원장에게 보고하여야 한다", None, "의심거래 보고 의무(금융회사등)"))
+evok("EV-OK13", "C1", "citations", Q("FTRA_Act-제20조-1", "3천만원 이하의 과태료를 부과한다", None, "보고 의무 위반 시 3천만원 이하 과태료"))
+evok("EV-OK14", "C1", "citations", Q("FTRA_Act-제4조-2", "누설하여서는 아니 된다", None, "보고 사실 누설 금지"))
+evok("EV-OK15", "C1", "citations", Q("FTRA_Act-제4조-1", "금융회사등이 보존하는 관련 자료를 열람하거나 복사할 수 있다", None,
+     "금융정보분석원장의 자료 열람 권한(필요한 경우에만)"))
+evok("EV-OK16", "C1", "citations", Q("FTRA_Act-제4조-1", "금융회사등은 제1항에 따라 보고를 할 때에는 그 의심되는 합당한 근거를 분명하게 밝혀야 한다",
+     None, "금융회사등은 보고할 때 의심 근거를 밝혀야 함"))
+
 data = {"_note": "합성 평가 세트 — 거래 ID · 계좌 · 금액은 모두 지어낸 값(실제 데이터 · 정답 라벨 · 패턴 ID 없음). "
                  "법령 인용문은 laws_excerpt.jsonl(공개 법령 원문 조각)에서 발췌 · 변형.",
         "laws": "laws_excerpt.jsonl", "cases": {"C1": C1, "C2": C2, "C3": C3}, "items": items}
