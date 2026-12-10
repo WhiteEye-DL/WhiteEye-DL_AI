@@ -82,3 +82,50 @@ def test_quote_wrapped_still_checked():
     assert cite("FTRA_Act-제4조-2", "“외국금융정보분석기구”").issues == []
 
 
+# ============================================================================ 사례
+@pytest.fixture(scope="module")
+def cases():
+    d = json.loads((FIX / "cases.json").read_text("utf-8"))
+    return {k: CaseFacts.from_dict(v) for k, v in d["cases"].items()}
+
+
+def base(cf):
+    t = cf.target
+    return {"case_id": cf.case_id,
+            "facts": [{"text": f"TX{t.tx_id}은 {t.sender} 계좌에서 {t.receiver} 계좌로 보낸 거래입니다.",
+                       "refs": [f"tx:{t.tx_id}.sender", f"tx:{t.tx_id}.receiver"]}],
+            "inferences": [], "criteria": [],
+            "citations": [{"doc_id": "FFIEC_APPX_F", "purpose": "해외 참고 징후(법적 근거 아님)"}],
+            "missing_info": [], "additional_checks": [], "ai_recommendation": "recommend_investigation"}
+
+
+def run(cf, **patch):
+    op = base(cf)
+    for k, v in patch.items():
+        op[k] = op[k] + v if isinstance(op.get(k), list) else v
+    return validate_opinion(op, cf)
+
+
+# ============================================================================ 2. citation_idx 범위(#6 리뷰 3, D-I8)
+def _inf(idx):
+    return [{"text": "같은 계좌가 여러 곳으로 돈을 내보냈습니다.", "basis_refs": ["crit:1.n_receivers"], "citation_idx": idx}]
+
+
+def test_citation_idx_in_range_ok(cases):
+    r = run(cases["C1"], inferences=_inf([0]))
+    assert r.ok, [i.to_dict() for i in r.issues]
+    assert run(cases["C1"], inferences=_inf([])).ok        # 빈 배열 · 필드 없음은 그대로 유효
+
+
+@pytest.mark.parametrize("idx", [[99], [1], [-1], [0, 5]])
+def test_citation_idx_out_of_range_is_error(cases, idx):
+    r = run(cases["C1"], inferences=_inf(idx))
+    assert r.blocked() == {"inferences[0]": ["CITATION_IDX_OUT_OF_RANGE"]}, [i.to_dict() for i in r.issues]
+
+
+@pytest.mark.parametrize("idx", [["0"], [True], 0, [0.0]])
+def test_citation_idx_wrong_type_is_error(cases, idx):
+    r = run(cases["C1"], inferences=_inf(idx))
+    assert "SCHEMA_TYPE" in r.blocked().get("inferences[0]", []), [i.to_dict() for i in r.issues]
+
+

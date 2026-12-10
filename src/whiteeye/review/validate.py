@@ -680,6 +680,18 @@ def check_citations(cits: list[dict], res: Result, registry: dict[str, KBDoc],
             res.add("VERBATIM_NOT_ALLOWED", where, f"{doc.doc_id} 는 원문 인용 불가(요약 + 링크만)", found=c.get("quote"))
 
 
+def _check_citation_idx(idx: Any, n_citations: int, where: str, res: Result) -> None:
+    """spec §3 `inferences[*].citation_idx`(D-I8, 선택): `citations` 번호(0부터) 정수 배열. 없으면 검사하지 않는다."""
+    if not isinstance(idx, list) or any(isinstance(k, bool) or not isinstance(k, int) for k in idx):
+        res.add("SCHEMA_TYPE", where, "citation_idx 는 정수 배열이어야 함", expected="list[int]", found=idx)
+        return
+    bad = [k for k in idx if not 0 <= k < n_citations]
+    if bad:
+        res.add("CITATION_IDX_OUT_OF_RANGE", where, f"citation_idx {bad} 가 citations 범위(0~{n_citations - 1}) 밖"
+                + (" — citations 가 비어 있음" if n_citations == 0 else ""),
+                expected=list(range(n_citations)), found=bad)
+
+
 def _text_of(x: Any) -> str:
     return str(x.get("text", "")) if isinstance(x, dict) else str(x)
 
@@ -728,6 +740,8 @@ def validate_opinion(op: dict, facts: CaseFacts, registry: dict[str, KBDoc] | No
     for i, s in enumerate(op.get("inferences", [])):
         refs = list(s.get("basis_refs", s.get("refs", []))) if isinstance(s, dict) else []
         check_statement(_text_of(s), refs, facts, f"inferences[{i}]", res, tx_pattern=pat, kind="inference")
+        if isinstance(s, dict) and s.get("citation_idx") is not None:
+            _check_citation_idx(s["citation_idx"], len(op["citations"]), f"inferences[{i}]", res)
     for i, s in enumerate(op["criteria"]):
         where = f"criteria[{i}]"
         try:
