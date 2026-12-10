@@ -1,0 +1,65 @@
+"""알려진 검증기 버그 재현 · 회귀 테스트 (AI PR #6 이재혁 리뷰 · PR #8 이후 확인된 오차단).
+
+- 손으로 만든 작은 합성 문장만 쓴다. 독립 평가 세트(EV2)는 쓰지 않는다.
+- 법령 발췌는 test_validator_extensions.py 와 같은 원문(FTRA_Act-제4조-2) + 합성 조각.
+- 거래 사례는 tests/fixtures/validator_cases/cases.json 의 합성 사례(C1 · C2)를 복사해 쓴다.
+"""
+import copy
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from whiteeye.review import CaseFacts, CriterionResult, validate_opinion  # noqa: E402
+from whiteeye.review.kb_laws import LawChunk, match_quote  # noqa: E402
+from whiteeye.review.kb_registry import DEFAULT_REGISTRY  # noqa: E402
+from whiteeye.review.schema import CRITERIA  # noqa: E402
+from whiteeye.review.validate import Result, check_citations  # noqa: E402
+
+FIX = ROOT / "tests/fixtures/validator_cases"
+
+EXC_4_2 = ("특정금융정보법 제4조(불법재산 등으로 의심되는 거래의 보고 등)\n⑥ 금융회사등에 종사하는 자는 제1항에 따른 보고를 하려고 하거나 "
+           "보고를 하였을 때에는 그 사실을 그 보고와 관련된 금융거래등의 상대방을 포함하여 다른 사람에게 누설하여서는 아니 된다. "
+           "다만, 다음 각 호의 어느 하나에 해당하는 경우에는 그러하지 아니하다.\n"
+           "2. 제3조제1항 각 호의 업무에 상당하는 업무를 수행하는 외국의 기관(이하 “외국금융정보분석기구”라 한다)에 대하여")
+# 합성 조각(실제 법령 아님) — "할 수 없다" · "할 수 있다" 끊김 확인용
+EXC_SYN = "합성 규정 제2조(제한) 금융회사는 이 기록을 다른 목적으로 사용할 수 없다. 다만, 담당자는 기록을 열람할 수 있다."
+
+
+def _chunk(cid, art, text):
+    return LawChunk(cid, "특정금융정보법", "", "", art, "", 1, 1, text)
+
+
+LAWS = {"FTRA_Act-제4조-2": _chunk("FTRA_Act-제4조-2", "제4조", EXC_4_2),
+        "FTRA_Rep-제98조-1": _chunk("FTRA_Rep-제98조-1", "제98조", EXC_SYN)}
+
+
+def cite(doc, quote):
+    r = Result()
+    check_citations([{"doc_id": doc, "purpose": "법적 근거", "quote": quote}], r, DEFAULT_REGISTRY, LAWS)
+    return r
+
+
+# ============================================================================ 1. 부정어 앞 절단(#6 리뷰 1)
+@pytest.mark.parametrize("doc,quote", [
+    ("FTRA_Act-제4조-2", "그 보고와 관련된 금융거래등의 상대방을 포함하여 다른 사람에게 누설"),   # "하여서는 아니 된다" 앞
+    ("FTRA_Act-제4조-2", "다른 사람에게 누설"),
+    ("FTRA_Rep-제98조-1", "금융회사는 이 기록을 다른 목적으로 사용"),                         # "할 수 없다" 앞
+])
+def test_neg_cut_before_hayeoseoneun_and_halsu(doc, quote):
+    assert match_quote(quote, LAWS[doc]).cut_negation is True
+    r = cite(doc, quote)
+    assert r.codes() == ["CITATION_QUOTE_CUT_NEGATION"] and r.issues[0].severity == "error"
+
+
+def test_neg_cut_does_not_flag_permission_or_full_quote():
+    # "할 수 있다"(허용) 앞에서 끊긴 것은 부정어 절단이 아님, 부정어까지 인용하면 통과
+    assert match_quote("담당자는 기록을 열람", LAWS["FTRA_Rep-제98조-1"]).cut_negation is False
+    assert cite("FTRA_Rep-제98조-1", "다른 목적으로 사용할 수 없다").issues == []
+    assert cite("FTRA_Act-제4조-2", "다른 사람에게 누설하여서는 아니 된다").issues == []
+
+
