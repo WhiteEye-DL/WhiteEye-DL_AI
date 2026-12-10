@@ -155,3 +155,25 @@ def test_criterion4_min_prior_sends_not_a_free_number(cases):
                                                                    "refs": ["crit:4.n_prior_sends"]}]).codes()
 
 
+# ============================================================================ 5. "24시간"(기준 창) 오차단(#8)
+@pytest.mark.parametrize("text,refs", [
+    ("TX4990은 대상 거래 전 24시간 안에 7,600달러를 받은 거래입니다.", ["tx:4990.amount_paid"]),
+    ("직전 24시간 동안 받은 금액은 7,600달러입니다.", ["crit:2.recv_usd_24h"]),
+    ("보낸 계좌는 지난 24시간 사이 TX4990에서 돈을 받았습니다.", ["tx:4990.receiver"]),
+])
+def test_window_24h_allowed(cases, text, refs):
+    r = run(cases["C1"], facts=[{"text": text, "refs": refs}])
+    assert r.ok, [i.to_dict() for i in r.issues]
+
+
+@pytest.mark.parametrize("text,refs", [
+    ("TX4990은 대상 거래 전 25시간 안에 7,600달러를 받은 거래입니다.", ["tx:4990.amount_paid"]),   # 기준 창이 아닌 기간
+    ("TX4990은 대상 거래 24시간 전에 받은 돈입니다.", ["tx:4990.amount_paid"]),                   # 창이 아니라 시점 주장
+    ("직전 24시간 동안 24건을 보냈습니다.", ["crit:2.recv_usd_24h"]),                             # 기간이 아닌 24
+    ("직전 24시간 동안 받은 돈은 약 4,300달러입니다.", ["crit:2.recv_usd_24h"]),                  # 금액은 계속 대조
+])
+def test_window_24h_not_a_free_number(cases, text, refs):
+    r = run(cases["C1"], facts=[{"text": text, "refs": refs}])
+    assert "UNBOUND_NUMBER" in r.codes() or "MISBOUND_NUMBER" in r.codes(), [i.to_dict() for i in r.issues]
+
+

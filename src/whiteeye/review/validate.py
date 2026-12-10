@@ -109,6 +109,12 @@ LAW_AMOUNT_RE = re.compile(r"\d[\d,]*(?:억|천만|백만|만|천)?원|\d+(?:영
 BOUND_WORDS = re.compile(r"이하|이상|초과|미만|이내")
 # "이전 송금이 2건뿐이라 3건 미만" — 판단 불가(met=null) 기준의 이력 최소 건수(D-D3 ④ min_prior_sends)
 UNDETERMINED_MIN_AFTER = re.compile(r"^\s*건\s*미만")
+# 심사 기준 창 길이("직전 24시간 동안") — 기준 정의 상수(window_hours)이고 '시간' 뒤 창 표현 · 앞 기간 표현이 있을 때만.
+# "24시간 전에"(시점 주장) · "24건" 은 허용하지 않는다.
+WINDOW_HOURS = {float(c["thresholds"]["window_hours"]) for c in CRITERIA.values() if "window_hours" in c["thresholds"]}
+WINDOW_UNIT = re.compile(r"^\s*시간")
+WINDOW_AFTER = re.compile(r"^\s*시간\s*(?:안|이내|내|동안|사이|창)")
+WINDOW_BEFORE = re.compile(r"(?:직전|최근|지난|이전|전)\s*$")
 JUDGMENT = re.compile(r"의심(된|되|스럽|됨|할\s?만)|가능성이|(으로|로)\s?(보입|보인|보여|판단)|판단(됩|된|합|한다)|"
                       r"권고(합|한다|함|드립)|필요(합니다|하다|함)|보고\s?대상|우선\s?검토|추정(됩|된|합)|위험(이|도가)\s?높")
 STRONG_JUDGMENT = re.compile(r"의심(된|되|스럽|됨)|가능성이\s?(높|크)|(으로|로)\s?판단|보고\s?대상|위험(이|도가)\s?높")
@@ -507,6 +513,9 @@ def check_statement(text: str, refs: list[str], facts: CaseFacts, where: str, re
 
         if in_ref or any(_matches(x, dec, pct, v) for v in allowed_constants.values()):
             continue
+        if (not pct and dec == 0 and x in WINDOW_HOURS and WINDOW_UNIT.match(body[ne:])
+                and (WINDOW_AFTER.match(body[ne:]) or WINDOW_BEFORE.search(body[max(0, ns - 6):ns]))):
+            continue   # 심사 기준 창 길이(24시간)는 팀 정의 수치
         if UNDETERMINED_MIN_AFTER.match(body[ne:]) and any(_matches(x, dec, pct, v) for v in undetermined_min):
             continue   # 판단 불가 기준의 이력 최소 건수("3건 미만")는 팀 정의 수치
         if kind == "check" and any(_matches(x, dec, pct, v) for v in everything.values()):
