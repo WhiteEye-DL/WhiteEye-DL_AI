@@ -61,6 +61,7 @@ LLM 이 쓴 심사 의견에 틀린 금액 · 다른 거래의 숫자 · 없는 
 | `ATTR_MISMATCH` | error | (12/9 EV) 문장 속 결제 방식 · 통화(금액 뒤 낱말) · "N번 은행" 이 그 거래 값과 다름. 조사 없는 계좌 · "계좌가 보낸/받은" 은 `RELATION_MISMATCH`, refs 에 시각이 없으면 문장에 나온 거래 시각과 대조(`DATETIME_MISMATCH`) |
 | `WEAK_SUPPORT` | error | (12/9 EV) "여러 차례 · 반복" 인데 refs 거래 2건 미만 · 건수 값 2 미만, "평소보다 · 급증" 인데 기준선 refs 없음, "급증" 인데 기준 ④ 해당 아님 |
 | `CITATION_MISREAD` | error | (12/9 EV) 인용문은 원문과 같지만 `purpose` 해석이 어긋남: 조동사(하여야 한다 · 할 수 있다 · 아니 된다) ↔ 의무 · 재량 · 금지, 인용문에 없는 금액 · 기간, 이하 ↔ 이상. 주체 · 예외 · 요건 해석은 못 봄(`docs/validator_eval.md` §6 사람 채점) |
+| `CITATION_IDX_OUT_OF_RANGE` | error | (12/10) 추론 문장 `citation_idx`(D-I8 선택 필드)의 번호가 `citations` 범위(0 ~ 개수−1) 밖. 정수 배열이 아니면 `SCHEMA_TYPE`. 필드가 없으면 검사 안 함 |
 
 - 인용문 대조(`kb_laws.match_quote`): 공백 · 줄바꿈, 가운뎃점(`ㆍ` U+318D · `·` · `・`), 굽은 · 곧은 따옴표, 줄표 차이만 허용한다. 숫자 · 부정어 · 법률 용어가 바뀌면 `CITATION_QUOTE_MISMATCH`(`expected` 에 가장 비슷한 원문 구간).
 - 문장 종류: 추가 확인(`additional_checks`) · 부족 정보(`missing_info`)는 spec 상 문자열이라 refs 를 붙일 수 없다 → 사례에 있는 거래 ID · 값이면 통과(없는 거래 ID 는 `UNKNOWN_TX_ID`).
@@ -74,7 +75,21 @@ LLM 이 쓴 심사 의견에 틀린 금액 · 다른 거래의 숫자 · 없는 
 - `annotate_opinion(op, res)` → 문장마다 `{where, text, status(ok · warning · blocked), codes, warnings, issues}`. 숨긴 문장도 원인 코드를 남겨 화면이 이유를 보여 줄 수 있다.
 
 - 숫자 허용 예외: 심사 기준 문장 안의 그 기준 팀 정의 수치(24시간 · 3곳 · 50% · 5배), 집계 이름에 적힌 기간(`_24h`).
-- 심사 기준 수치는 팀이 정한 조건이며 법령 · 감독 기준이 아닙니다. ①~④는 BE `criteria.py`(12/9) 구현값, ⑤는 제안 상태입니다.
+  12/10 추가: 모든 문장에서 기준 창 길이 `24시간`(뒤에 안 · 이내 · 동안 · 사이 · 창, 또는 앞에 직전 · 최근 · 지난 · 이전 · 전이 있을 때만,
+  "24시간 전에" 같은 시점 주장은 아님), ④ 가 `met: null` 인 사례의 "3건 미만"(D-D3 `min_prior_sends`).
+- 심사 기준 수치는 팀이 정한 조건이며 법령 · 감독 기준이 아닙니다. ①~④는 BE `criteria.py`(12/9) 구현값, ⑤는 D-D2 확정(12/10).
+  ④ 비교 통화(USD · 보낸 통화)는 팀 논의 중이라 검증기는 BE 가 준 `met` · `values` 를 그대로 씁니다.
+
+### 12/10 알려진 문제 수정 (PR #6 리뷰 · PR #8 이후 오차단, 재현 테스트 `tests/test_validator_known_issues.py`)
+
+- 부정어 앞 절단: `하여서는 아니 된다` · `할 수 없다` 앞에서 끊긴 인용(예 "…다른 사람에게 누설")도 `CITATION_QUOTE_CUT_NEGATION`.
+- 인용문 전체를 따옴표(“…” · "…" · ‘…’)로 감싸면 바깥 한 쌍을 떼고 대조.
+- 거래 ID 바로 뒤 괄호 안 금액("TX100(ACH, 12,500 달러)")은 그 거래 금액과 대조(괄호 안 쉼표로 옆 거래와 짝짓던 문제).
+- "급증 · 평소보다" 기준선 refs: `crit:4.*` 중 이름에 median · ratio · avg · mean · multiple · baseline 이 든 값도 인정
+  (BE `prior_median_paid` · `paid_to_median_ratio`). 기준선 refs 가 없으면 그대로 `WEAK_SUPPORT`.
+- 아직 남은 것: 괄호 없는 쉼표 나열(H01) · 한 절에 거래 여럿인 금액 짝, 기준 이름 "금액 급증"이 든 부정문
+  ("…기준 ④에 해당하지 않습니다", ④ met=false)의 `WEAK_SUPPORT`, D-D3 "같은 분 제외"(대상과 같은 분 거래를 근거로 써도 통과),
+  `missing_info` 에 refs 를 붙이는 스키마 변경. 이 수정 뒤 독립 평가는 하지 않았다(EV2 는 개발에 쓰지 않음, 새 독립 세트 필요).
 
 ## 3-1. 지식베이스 조각 ID 로 인용 (12/9, 이재혁 `laws.jsonl` 기준)
 
@@ -103,5 +118,5 @@ LLM 이 쓴 심사 의견에 틀린 금액 · 다른 거래의 숫자 · 없는 
 ## 5. 테스트
 
 ```bash
-python -m pytest -q tests   # 78개, 합성 사례 · 공개 법령 발췌만 사용, 실제 데이터 · LLM 호출 없음
+python -m pytest -q tests   # 12/10 기준 전체 150개(검증기 외 포함), 합성 사례 · 공개 법령 발췌만 사용, 실제 데이터 · LLM 호출 없음
 ```
