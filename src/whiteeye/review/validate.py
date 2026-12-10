@@ -98,6 +98,9 @@ COUNT_KEY = re.compile(r"(?:^n_|count|depth)")
 BASELINE_RE = re.compile(r"평소|평균보다|이전보다\s?(?:큰|많)|과거보다|예전보다")
 STRONG_SURGE_RE = re.compile(r"급증|급격|폭증|훨씬\s?(?:큰|많)|크게\s?(?:늘|증가|커)")
 BASELINE_AGG = re.compile(r"avg|mean|median|baseline|평균")
+# 기준 ④ 계산값 중 기준선(이전 송금 중앙값 · 평균 · 배수 · 비율) — 이름 규칙으로 본다(BE prior_median_paid ·
+# paid_to_median_ratio, 이름이 prior_median_usd · usd_to_median_ratio 로 바뀌어도 통과). n_prior_sends 같은 건수는 아님.
+BASELINE_CRIT4 = re.compile(r"median|ratio|avg|mean|multiple|baseline")
 NEGATED_CLAIM = re.compile(r"판단할\s?수\s?없|판단\s?불가|알\s?수\s?없|확인할\s?수\s?없|여부")
 # 인용 해석: 인용문 조동사(의무 · 허용 · 금지) ↔ purpose 표현
 QUOTE_MODAL = {"의무": re.compile(r"야\s?한다"), "허용": re.compile(r"수\s?있다"),
@@ -590,11 +593,12 @@ def _check_support_strength(text: str, vals: dict[str, Any], ref_tx: set[str], f
             res.add("WEAK_SUPPORT", where, f"'{m.group(0)}' — 여러 건 주장인데 refs 는 거래 {len(ref_tx)}건"
                     + (f", 건수 값 {[_fmt(v) for v in counts.values()]}" if counts else ""),
                     expected="거래 refs 2건 이상 또는 2 이상인 건수 값(crit · agg)", found=sorted(vals))
-    base_refs = [r for r in vals if r == "crit:4.multiple" or (r.startswith("agg:") and BASELINE_AGG.search(r))]
+    base_refs = [r for r in vals if (r.startswith("crit:4.") and BASELINE_CRIT4.search(r.split(".", 1)[1]))
+                 or (r.startswith("agg:") and BASELINE_AGG.search(r))]
     s, b = STRONG_SURGE_RE.search(text), BASELINE_RE.search(text)
     if (s or b) and not base_refs:
         res.add("WEAK_SUPPORT", where, f"'{(s or b).group(0)}' — 평소(기준선) 대비 주장인데 기준선 refs 가 없음",
-                expected="crit:4.multiple 또는 평균류 agg", found=sorted(vals))
+                expected="crit:4 기준선 값(multiple · 중앙값 · 비율 등) 또는 평균류 agg", found=sorted(vals))
     elif s:
         c4 = facts.criterion(4)
         if c4 is None or not c4.met:

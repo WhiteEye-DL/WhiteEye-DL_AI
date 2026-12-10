@@ -193,3 +193,33 @@ def test_paren_amount_swap_caught(cases):
     assert bad.codes().count("TX_AMOUNT_MISMATCH") == 2, [i.to_dict() for i in bad.issues]
 
 
+# ============================================================================ 7. '급증' 기준선 refs(crit:4 중앙값 · 비율)
+def _with_c4(cf, met, values):
+    cf = copy.deepcopy(cf)
+    cf.criteria = [c for c in cf.criteria if c.id != 4] + [CriterionResult(4, met, values)]
+    return cf
+
+
+@pytest.mark.parametrize("values,ref", [
+    ({"n_prior_sends": 4, "prior_median_paid": 700.0, "paid_to_median_ratio": 5.0}, "crit:4.paid_to_median_ratio"),
+    ({"n_prior_sends": 4, "prior_median_paid": 700.0, "paid_to_median_ratio": 5.0}, "crit:4.prior_median_paid"),
+    ({"n_prior_sends": 4, "prior_median_usd": 742.0, "usd_to_median_ratio": 5.0}, "crit:4.usd_to_median_ratio"),
+    ({"n_prior_sends": 4, "prior_median_usd": 742.0, "usd_to_median_ratio": 5.0}, "crit:4.prior_median_usd"),
+])
+def test_surge_accepts_crit4_median_ratio_baseline(cases, values, ref):
+    cf = _with_c4(cases["C2"], True, values)
+    r = run(cf, criteria=[{"id": 4, "text": "④ 금액 급증: 이번 송금액이 이전 송금액 중앙값보다 크게 늘었습니다.", "refs": [ref]}])
+    assert r.ok, [i.to_dict() for i in r.issues]
+    r = run(cf, facts=[{"text": "이번 송금은 평소보다 금액이 급증했습니다.", "refs": [ref]}])
+    assert r.ok, [i.to_dict() for i in r.issues]
+
+
+def test_surge_still_needs_baseline_and_met(cases):
+    vals = {"n_prior_sends": 4, "prior_median_paid": 700.0, "paid_to_median_ratio": 5.0}
+    cf = _with_c4(cases["C2"], True, vals)
+    for refs in (["crit:4.n_prior_sends"], ["tx:7002.amount_paid"]):          # 기준선 값이 아님
+        r = run(cf, facts=[{"text": "이번 송금은 평소보다 금액이 급증했습니다.", "refs": refs}])
+        assert "WEAK_SUPPORT" in r.codes(), refs
+    cf_no = _with_c4(cases["C2"], False, {**vals, "paid_to_median_ratio": 1.2})  # ④ 해당 아님
+    r = run(cf_no, facts=[{"text": "이번 송금은 평소보다 금액이 급증했습니다.", "refs": ["crit:4.paid_to_median_ratio"]}])
+    assert "WEAK_SUPPORT" in r.codes()
