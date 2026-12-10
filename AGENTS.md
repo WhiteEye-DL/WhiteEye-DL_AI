@@ -1,7 +1,7 @@
 # AGENTS.md — WhiteEye-DL_AI (AI 실험 저장소)
 
 **공통 지침은 [WhiteEye 공통 명세 `spec/AGENTS.md`](https://github.com/WhiteEye-DL/WhiteEye-DL.github.io/blob/docs/common-spec/spec/AGENTS.md)를 먼저 읽는다** (데이터 · 비밀 · Git · Slack · 승인 규칙은 거기에만 있다).
-기준 문서: `spec/DATA_SPEC.md` · `spec/EXPERIMENT_SPEC.md` · `spec/INTERFACE_SPEC.md` (같은 저장소 `spec/`). 아래는 이 저장소에만 해당하는 규칙이다.
+기준 문서: 공통 명세 저장소(`WhiteEye-DL.github.io`)의 [`spec/DATA_SPEC.md`](https://github.com/WhiteEye-DL/WhiteEye-DL.github.io/blob/docs/common-spec/spec/DATA_SPEC.md) · [`spec/EXPERIMENT_SPEC.md`](https://github.com/WhiteEye-DL/WhiteEye-DL.github.io/blob/docs/common-spec/spec/EXPERIMENT_SPEC.md) · [`spec/INTERFACE_SPEC.md`](https://github.com/WhiteEye-DL/WhiteEye-DL.github.io/blob/docs/common-spec/spec/INTERFACE_SPEC.md) · [`spec/DECISIONS.md`](https://github.com/WhiteEye-DL/WhiteEye-DL.github.io/blob/docs/common-spec/spec/DECISIONS.md). 이 저장소에는 `spec/` 폴더가 없다(명세 PR 병합 뒤 링크의 `docs/common-spec`을 `main`으로 바꾼다). 아래는 이 저장소에만 해당하는 규칙이다.
 
 ## 1. 이 저장소의 산출물
 
