@@ -107,6 +107,8 @@ PURPOSE_MODAL = {"의무": re.compile(r"야\s?(?:한다|함|합니다|하는)|�
                  "금지": re.compile(r"금지|서는\s?안\s?(?:됨|된다|됩니다)|아니\s?됨|말아야")}
 LAW_AMOUNT_RE = re.compile(r"\d[\d,]*(?:억|천만|백만|만|천)?원|\d+(?:영업일|일|개월|년|시간)")
 BOUND_WORDS = re.compile(r"이하|이상|초과|미만|이내")
+# "이전 송금이 2건뿐이라 3건 미만" — 판단 불가(met=null) 기준의 이력 최소 건수(D-D3 ④ min_prior_sends)
+UNDETERMINED_MIN_AFTER = re.compile(r"^\s*건\s*미만")
 JUDGMENT = re.compile(r"의심(된|되|스럽|됨|할\s?만)|가능성이|(으로|로)\s?(보입|보인|보여|판단)|판단(됩|된|합|한다)|"
                       r"권고(합|한다|함|드립)|필요(합니다|하다|함)|보고\s?대상|우선\s?검토|추정(됩|된|합)|위험(이|도가)\s?높")
 STRONG_JUDGMENT = re.compile(r"의심(된|되|스럽|됨)|가능성이\s?(높|크)|(으로|로)\s?판단|보고\s?대상|위험(이|도가)\s?높")
@@ -456,6 +458,8 @@ def check_statement(text: str, refs: list[str], facts: CaseFacts, where: str, re
         if rel.tx.tx_id in ref_tx:
             for k, (v, *_r) in enumerate(_numbers(rel.relation or "")):
                 allowed_constants[f"relation:{rel.tx.tx_id}#{k}"] = v
+    undetermined_min = [float(CRITERIA[c.id]["thresholds"]["min_prior_sends"]) for c in facts.criteria
+                        if c.met is None and "min_prior_sends" in CRITERIA[c.id]["thresholds"]]
     everything = facts.all_values()
     derived = _derived(vals, facts)
     tx_amounts = {r: v for r, v in everything.items() if r.startswith("tx:") and r.rsplit(".", 1)[1] in TX_AMOUNT_FIELDS}
@@ -503,6 +507,8 @@ def check_statement(text: str, refs: list[str], facts: CaseFacts, where: str, re
 
         if in_ref or any(_matches(x, dec, pct, v) for v in allowed_constants.values()):
             continue
+        if UNDETERMINED_MIN_AFTER.match(body[ne:]) and any(_matches(x, dec, pct, v) for v in undetermined_min):
+            continue   # 판단 불가 기준의 이력 최소 건수("3건 미만")는 팀 정의 수치
         if kind == "check" and any(_matches(x, dec, pct, v) for v in everything.values()):
             continue   # refs 를 붙일 수 없는 문장: 사례 어딘가의 값이면 통과(거래 ↔ 금액 짝은 위에서 확인)
         d_hit = [k for k, v in derived.items() if _matches(x, dec, pct, v)]

@@ -129,3 +129,29 @@ def test_citation_idx_wrong_type_is_error(cases, idx):
     assert "SCHEMA_TYPE" in r.blocked().get("inferences[0]", []), [i.to_dict() for i in r.issues]
 
 
+# ============================================================================ 3. 기준 ⑤ 확정 · ④ 이전 송금 3건 미만 null
+def test_criterion5_agreed_and_criterion4_min_prior_sends():
+    assert "합의 전" not in CRITERIA[5]["status"] and "확정" in CRITERIA[5]["status"]
+    assert CRITERIA[5]["thresholds"] == {"window_hours": 24, "min_senders": 3}
+    assert CRITERIA[4]["thresholds"]["min_prior_sends"] == 3 and CRITERIA[4]["thresholds"]["multiple"] == 5
+
+
+def test_criterion4_null_explained_with_3_prior_sends(cases):
+    c1 = cases["C1"]                       # ④ met=null, n_prior_sends=2
+    r = run(c1, missing_info=["④ 금액 급증은 이전 송금이 2건뿐이라 3건 미만이어서 판단할 수 없습니다."])
+    assert r.ok, [i.to_dict() for i in r.issues]
+    r = run(c1, facts=[{"text": "기준 ④는 이전 송금이 2건으로 3건 미만이라 판단 불가입니다.", "refs": ["crit:4.n_prior_sends"]}])
+    assert r.ok, [i.to_dict() for i in r.issues]
+
+
+def test_criterion4_min_prior_sends_not_a_free_number(cases):
+    # ④ 가 판단 불가가 아닌 사례(C2, met=false)에서는 "3건 미만" 이 근거 없는 숫자
+    r = run(cases["C2"], facts=[{"text": "이전 송금이 3건 미만입니다.", "refs": ["crit:4.multiple"]}])
+    assert {"UNBOUND_NUMBER", "MISBOUND_NUMBER"} & set(r.codes()), [i.to_dict() for i in r.issues]
+    # 기준값과 다른 숫자는 그대로 막음
+    assert "UNBOUND_NUMBER" in run(cases["C1"], missing_info=["이전 송금이 4건 미만이라 판단할 수 없습니다."]).codes()
+    # null 기준을 해당한다고 쓰면 그대로 막음
+    assert "CRITERION_UNDETERMINED" in run(cases["C1"], criteria=[{"id": 4, "text": "이전 송금 3건 미만입니다.",
+                                                                   "refs": ["crit:4.n_prior_sends"]}]).codes()
+
+
