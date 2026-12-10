@@ -1,0 +1,104 @@
+# 심사 의견 검증기 · 모의 보고서 템플릿 (팀 합의 전 초안)
+
+담당: 양대천(검증기 · 평가 설계). RAG 검색 · 생성은 이재혁, 거래 사실 계산(CaseFacts) · API 는 이성진 담당안 기준입니다.
+이 코드는 **RAG 출력을 받아 확인만** 합니다. 검색 · 생성 코드는 넣지 않습니다.
+
+## 1. 왜 필요한가
+
+LLM 이 쓴 심사 의견에 틀린 금액 · 다른 거래의 숫자 · 없는 거래 ID · 없는 조항이 들어가면 담당자가 잘못 판단할 수 있습니다.
+화면에 보여 주기 전에 프로그램으로 걸러 냅니다. 숫자가 "입력 어딘가에 있다"만 보는 것이 아니라
+**그 숫자가 문장이 가리키는 거래 · 필드의 값인지**까지 봅니다.
+
+## 2. 흐름
+
+```
+거래 사실 계산(SQL · Python) ──► CaseFacts ──► RAG(검색 + LLM) ──► 심사 의견 JSON ──► validate_opinion()
+                                     │                                                   │
+                                     └──────────────► build_report() ◄── 통과한 서술 ──────┘
+```
+
+- `CaseFacts` (`src/whiteeye/review/schema.py`): 대상 거래, 관련 거래(직접 · 2단계), 심사 기준 계산값, 집계값.
+  정답 라벨 · split · 패턴 ID 를 넣으면 오류가 납니다.
+- 심사 의견 JSON: 사실 문장마다 `refs`(값 주소)를 붙입니다. 예: `tx:TX100.amount_paid`, `agg:sender_out_24h_total`, `crit:1.n_receivers`.
+- `validate_opinion(op, facts)` → `Result(ok, issues)`. 옛 형식(`opinion`)과 spec §3 형식(`ai_recommendation` · `inferences` · `missing_info`) 모두 받는다.
+- `CaseFacts.from_dict(spec JSON)`: spec §2 CaseFacts(`as_of` · `tx_time` · `met: null` · `after_target` · `unknowns` · `amount_usd`)를 읽는다.
+- `build_report(facts, narrative, extra_checks, author, reviewer)` → 시행령 제7조 제1항 기재 사항 순서의 모의 보고서와 검증 결과.
+
+## 3. 오류 코드
+
+| 코드 | 뜻 |
+|---|---|
+| `UNBOUND_NUMBER` | 사례의 어떤 값과도 맞지 않는 숫자 (LLM 이 만든 숫자일 수 있음) |
+| `MISBOUND_NUMBER` | 사례에 있는 숫자지만 다른 거래 · 필드의 값 (예: TX101 금액을 TX100 금액으로 씀) |
+| `UNKNOWN_TX_ID` · `TX_NOT_LINKED` | 없는 거래 ID / 문장에 나온 거래가 refs 에 연결되지 않음 |
+| `DATETIME_MISMATCH` | 날짜 · 시각이 연결된 거래의 시각과 다름 |
+| `UNKNOWN_REF` | 없는 값 주소 |
+| `CRITERION_NOT_MET` · `CRITERION_UNKNOWN` | 해당하지 않는 심사 기준을 해당한다고 씀 |
+| `CITATION_UNKNOWN_DOC` · `CITATION_UNKNOWN_ARTICLE` | 등록되지 않은 문서 · 조각 / 원문 대조 전 조항(임시 목록 사용 시) |
+| `CITATION_ARTICLE_MISMATCH` | 인용한 조(`article`)가 조각 ID 의 조와 다름 (`제4조` 조각을 `제4조의2`로 인용 등) |
+| `CITATION_QUOTE_MISMATCH` | 인용문(`quote`)이 그 조각 원문에 없음(공백 차이만 허용) |
+| `FOREIGN_AS_LEGAL_BASIS` | FFIEC · FATF 등 해외 자료를 국내 법적 근거로 씀 |
+| `VERBATIM_NOT_ALLOWED` | 원문 인용이 허용되지 않은 자료(FATF · FFIEC)를 인용 |
+| `ASSERTIVE` · `LABEL_LEAK` | 범죄 · 자금세탁 단정 표현, 정답 · 패턴 정보 노출 |
+| `ROLE_CONFLICT` | 보고서 작성자 = 검토자 (업무규정 제82조 제2항) |
+
+12/9 추가 코드 (기존 코드는 이름 · 뜻 그대로, 아래는 더 구체적인 원인을 함께 낸다):
+
+| 코드 | 심각도 | 뜻 |
+|---|---|---|
+| `TX_AMOUNT_MISMATCH` | error | 같은 절의 거래 ID 와 금액 짝이 틀림 (두 거래 금액을 바꿔 씀, refs 에 다른 거래 금액을 넣어 통과시키려 함). "각각" 구문은 순서대로 짝 |
+| `COMPUTED_VALUE_MISMATCH` | error | 합계 · 건수 · 비율 · 배수 · 차액이 CaseFacts 값과 다름 (`UNBOUND_NUMBER`/`MISBOUND_NUMBER` 와 함께 나옴, `expected` 에 집계값) |
+| `DERIVED_NUMBER` | warning | refs 거래 값으로 다시 계산하면 맞는 합계 · 건수(LLM 이 계산함 — 원칙은 `agg:` 로 받기) |
+| `FUTURE_REFERENCE` | error | 기준 시각 이후 거래 · 날짜 · "다음 날" 같은 사건. 기준 시각 = `as_of`(visible_until), **없으면 대상 거래 시각** |
+| `AFTER_TARGET_AS_EVIDENCE` | error | 대상 거래 이후 거래(`after_target`)를 심사 기준 문장의 근거로 씀 (사실 문장에는 허용) |
+| `RELATION_MISMATCH` | error | "X 계좌에서 Y 계좌로" 가 그 거래의 보내는 · 받는 계좌와 다름 |
+| `UNSUPPORTED_JUDGMENT` | error | 판단 · 권고 문장에 근거 refs 없음(추론 문장 `basis_refs` 빈 목록, refs 없는 사실 문장의 "의심됩니다 · 필요합니다" 등), 또는 권고 전체에 사실 refs · 기준 · 인용이 하나도 없음 |
+| `ROLE_CONFUSION` | error | AI 권고를 담당자 결정처럼 씀: "담당자가 … 결정했습니다", "보고되었습니다", 제외 권고, 권고 값에 담당자 결정 값(`priority_report` · `exclude` · "우선 보고 검토" 등) |
+| `MUST_ABSTAIN` | error | 정보 부족(해당 기준 0개 + 판단 불가 기준 · 관련 거래 없음 · 기준 없음)인데 우선 검토 권고 · "특이사항 없음" · 확신 표현("명백히" 등). 추가 조사 권고 · 판단 보류는 허용 |
+| `CRITERION_UNDETERMINED` | error | `met: null`(판단 불가) 기준을 해당한다고 씀 |
+| `CITATION_QUOTE_CUT_NEGATION` | **error** | 인용문이 원문의 부정어(아니 · 않 · 못 · 없) 바로 앞에서 끊김. 예) "누설하여서는 아니 된다" → "누설하여서는". 원문 연속 구간이라 `CITATION_QUOTE_MISMATCH` 는 안 나오지만 뜻이 뒤집히므로 error 로 둠 |
+| `CITATION_QUOTE_CUT_NUMBER` | error | 인용문이 숫자 표현 중간에서 시작 · 끝남. 예) "3천만원" → "천만원" |
+
+- 인용문 대조(`kb_laws.match_quote`): 공백 · 줄바꿈, 가운뎃점(`ㆍ` U+318D · `·` · `・`), 굽은 · 곧은 따옴표, 줄표 차이만 허용한다. 숫자 · 부정어 · 법률 용어가 바뀌면 `CITATION_QUOTE_MISMATCH`(`expected` 에 가장 비슷한 원문 구간).
+- 문장 종류: 추가 확인(`additional_checks`) · 부족 정보(`missing_info`)는 spec 상 문자열이라 refs 를 붙일 수 없다 → 사례에 있는 거래 ID · 값이면 통과(없는 거래 ID 는 `UNKNOWN_TX_ID`).
+- 거래 ID 인식: "TX100은" 처럼 조사가 붙어도 인식, spec 숫자 ID(`tx:100.*`)와 "TX100" 표기를 대응. 법령 조 · 항 번호("제7조 제1항")와 계좌 ID 안의 숫자는 숫자 대조에서 뺀다.
+- 해외 자료 `purpose` 에 "법적 근거 아님" 처럼 부정한 표기는 `FOREIGN_AS_LEGAL_BASIS` 로 잡지 않는다(spec 예시가 걸리던 문제).
+
+### 추적 정보 (화면 · 감사용)
+
+- `Issue`: `code` · `where`(예 `facts[1]`) · `field` · `index` · `message` · `severity` · `expected`(있어야 할 값) · `found`(문장에 쓴 값).
+- `Result.to_dict()` → `{ok, issues[...], blocked}` (JSON 직렬화 가능, spec `validation_result` 필드 포함). `blocked` = 숨길 위치 → 원인 error 코드 목록.
+- `annotate_opinion(op, res)` → 문장마다 `{where, text, status(ok · warning · blocked), codes, warnings, issues}`. 숨긴 문장도 원인 코드를 남겨 화면이 이유를 보여 줄 수 있다.
+
+- 숫자 허용 예외: 심사 기준 문장 안의 그 기준 팀 정의 수치(24시간 · 3곳 · 50% · 5배), 집계 이름에 적힌 기간(`_24h`).
+- 심사 기준 수치는 팀이 정한 조건이며 법령 · 감독 기준이 아닙니다. ①~④는 BE `criteria.py`(12/9) 구현값, ⑤는 제안 상태입니다.
+
+## 3-1. 지식베이스 조각 ID 로 인용 (12/9, 이재혁 `laws.jsonl` 기준)
+
+- 국내 법령 인용은 `doc_id` 에 지식베이스 조각 ID 를 쓴다: `<법령코드>-제N조[의M]-<조각번호>`, 예) `FTRA_Rep-제3조-1`.
+  법령코드 `FTRA_Act` 특금법 · `FTRA_Enf` 시행령 · `FTRA_Rep` 보고 및 감독규정 · `AML_CFT` 업무규정.
+- `article` 은 선택(쓰면 조각의 조와 같아야 함, `제4조제1항`처럼 항 · 호를 붙이는 것은 허용). `quote` 는 그 조각 원문의 연속 구간이어야 한다.
+- 법령명 · 법령 번호 · 시행일 · 조 제목은 LLM 이 쓰지 않고 `laws.jsonl` 에서 가져와 화면 · 보고서에 표시한다.
+- 해외 자료(FFIEC · FATF)는 지식베이스 밖이라 `kb_registry.py` 목록 그대로(법적 근거 금지 · 원문 인용 금지).
+- 사용: `laws = load_laws(path)` → `validate_opinion(op, facts, laws=laws)`. `laws` 를 주면 옛 표기(`특금법` + 조항)는 `CITATION_UNKNOWN_DOC`.
+- `generator.kb_version` = `kb_version(path)` → `laws-<SHA-256 앞 12자리>`.
+- 지식베이스 · 평가 질문 점검: `python scripts/check_rag_kb.py --laws <laws.jsonl> --questions <test_questions.jsonl> --law-text-dir <법령 원문 txt 폴더>`
+  (조각 개수 · 필수 칸 · ID 중복 · 형식, Q01~Q30 · N01~N04, gold 존재, evidence 가 조각 · 법령 원문에 있는지, 검증기 인용 통과)
+
+## 3-2. 평가 · 보고서 채점
+
+- 적대적 평가 세트 · 결과: `docs/validator_eval.md` (`python scripts/eval_validator.py`)
+- 모의 보고서 초안 비교 설계 · 채점 함수: `docs/report_draft_study.md`, `report_eval.score_report_draft(draft, facts, laws)`
+
+## 4. 아직 정할 것
+
+- 이성진: CaseFacts 를 BE 에서 만들 때 필드 이름 · 집계 이름 규칙 (`agg:<이름>_<기간>`)
+- ~~이재혁: 지식베이스 문서 ID · 조항 표기 맞추기~~ → 12/9 `laws.jsonl` 조각 ID 로 맞춤(§3-1)
+- 검증 실패 시 화면 처리(숨김 / 경고 표시 / 템플릿 문장으로 대체) — `blocked` · `annotate_opinion` 으로 원인 코드는 넘겨줄 수 있음
+- LLM 이 계산한 값: 합계 · 건수는 다시 계산해 맞으면 경고, 비율은 차단 → 둘 중 하나로 맞추기(`docs/validator_eval.md` §4)
+
+## 5. 테스트
+
+```bash
+python -m pytest -q tests   # 64개, 합성 사례 · 공개 법령 발췌만 사용, 실제 데이터 · LLM 호출 없음
+```
