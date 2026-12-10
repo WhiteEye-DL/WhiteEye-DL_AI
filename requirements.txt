@@ -7,6 +7,8 @@ lightgbm
 torch
 torch_geometric
 pytest
-# RAG 검색 (EXP-15)
-kiwipiepy
-sentence-transformers
+# RAG 검색 (EXP-15) — 임베딩 점수 · 형태소 분석 결과가 버전에 따라 달라질 수 있어 고정
+kiwipiepy==0.24.1
+kiwipiepy_model==0.24.0
+sentence-transformers==6.3.0
+transformers==5.23.0
