@@ -1,0 +1,1 @@
+{"mode": "subagent", "model": "claude-opus-5-5 (Claude Code 하위 에이전트, 부모 모델 상속)", "runtime": "Claude Code 데스크톱 앱 하위 에이전트(general-purpose), 2026-12-09, 도구 사용 금지 지시", "prompt_version": "s01-v1 (src/whiteeye/rag/prompts/s01_llm_only_v1.md)", "kb_version": "없음(검색 안 씀). 채점은 laws-10d3c1d66b39, questions-b9e1cbf7dba9"}

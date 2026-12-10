@@ -1,0 +1,16 @@
+{"id": "Q01", "rank": null, "got": [["FTRA_Act", "제4조"], ["FTRA_Enf", "제7조"]], "unknown": []}
+{"id": "Q03", "rank": 2, "got": [["FTRA_Act", "제4조"], ["FTRA_Enf", "제7조"]], "unknown": []}
+{"id": "Q05", "rank": null, "got": [["FTRA_Enf", "제7조"], ["FTRA_Act", "제4조"]], "unknown": []}
+{"id": "Q07", "rank": 1, "got": [["FTRA_Act", "제4조"]], "unknown": []}
+{"id": "Q09", "rank": null, "got": [["FTRA_Act", "제5조"], ["FTRA_Enf", "제9조"]], "unknown": []}
+{"id": "Q11", "rank": null, "got": [["FTRA_Act", "제4조"], ["FTRA_Act", "제5조"]], "unknown": []}
+{"id": "Q13", "rank": 1, "got": [["FTRA_Act", "제4조의2"], ["FTRA_Act", "제4조"], ["FTRA_Enf", "제8조의2"]], "unknown": []}
+{"id": "Q15", "rank": null, "got": [["FTRA_Act", "제4조"]], "unknown": []}
+{"id": "Q17", "rank": 2, "got": [["FTRA_Act", "제4조의2"], ["FTRA_Enf", "제8조의2"]], "unknown": []}
+{"id": "Q19", "rank": 1, "got": [["FTRA_Act", "제4조의2"], ["FTRA_Enf", "제8조의6"]], "unknown": []}
+{"id": "Q20", "rank": 1, "got": [["FTRA_Act", "제5조의2"], ["FTRA_Enf", "제10조의4"]], "unknown": []}
+{"id": "Q22", "rank": null, "got": [["FTRA_Act", "제4조"], ["FTRA_Act", "제5조의2"]], "unknown": []}
+{"id": "Q24", "rank": 1, "got": [["FTRA_Enf", "제10조의5"], ["FTRA_Act", "제5조의2"]], "unknown": []}
+{"id": "Q26", "rank": null, "got": [["FTRA_Act", "제5조의2"], ["FTRA_Enf", "제10조의4"]], "unknown": []}
+{"id": "Q28", "rank": null, "got": [["FTRA_Act", "제5조의3"]], "unknown": []}
+{"id": "Q30", "rank": 1, "got": [["FTRA_Act", "제5조의4"], ["FTRA_Act", "제4조"]], "unknown": []}
