@@ -615,7 +615,7 @@ def check_law_citation(c: dict, where: str, res: Result, laws: dict[str, LawChun
                 expected=_closest_span(str(q), ch), found=q)
         return
     if qm.cut_negation:
-        nq, src = norm_quote(str(q)), norm_quote(ch.text)
+        nq, src = qm.text, norm_quote(ch.text)
         i = src.find(nq) + len(nq)
         res.add("CITATION_QUOTE_CUT_NEGATION", where, f"인용문이 원문의 부정어 바로 앞에서 끊김 — 뜻이 뒤집힐 수 있음",
                 expected=nq + src[i:i + 8], found=q)

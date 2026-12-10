@@ -63,3 +63,22 @@ def test_neg_cut_does_not_flag_permission_or_full_quote():
     assert cite("FTRA_Act-제4조-2", "다른 사람에게 누설하여서는 아니 된다").issues == []
 
 
+# ============================================================================ 4. 인용문 전체를 따옴표로 감쌈(#6 리뷰 4)
+@pytest.mark.parametrize("quote", [
+    "“다른 사람에게 누설하여서는 아니 된다.”",
+    '"다른 사람에게 누설하여서는 아니 된다"',
+    "‘다른 사람에게 누설하여서는 아니 된다’",
+])
+def test_quote_wrapped_in_quotes_passes(quote):
+    r = cite("FTRA_Act-제4조-2", quote)
+    assert r.issues == [], [i.to_dict() for i in r.issues]
+
+
+def test_quote_wrapped_still_checked():
+    assert cite("FTRA_Act-제4조-2", "“다른 사람에게 누설하여서는 된다”").codes() == ["CITATION_QUOTE_MISMATCH"]
+    r = cite("FTRA_Act-제4조-2", "“다른 사람에게 누설하여서는”")
+    assert r.codes() == ["CITATION_QUOTE_CUT_NEGATION"] and "아니" in r.issues[0].expected
+    # 원문 안의 따옴표 쌍을 그대로 인용한 것은 전처럼 통과
+    assert cite("FTRA_Act-제4조-2", "“외국금융정보분석기구”").issues == []
+
+
