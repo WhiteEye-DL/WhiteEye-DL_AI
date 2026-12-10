@@ -1,0 +1,31 @@
+# 팀 공통 규칙 후보 — 아직 합의되지 않은 항목. status 가 agreed 가 되기 전에는 "제안" 으로만 쓴다.
+# (AI 초안, 2026-12-09. 회의에서 바꾸면 이 파일과 eval.yaml 만 고치면 된다)
+rules:
+  primary_metric:
+    value: "daily top-K recall (K=500, transaction)"
+    alternatives: ["AP (PR-AUC)", "global Recall@K"]
+    status: proposal
+  k_default:
+    value: 500
+    alternatives: [100, 300, 1000]
+    status: proposal
+  budget_mode:
+    value: daily
+    alternatives: [global]
+    status: proposal
+  tie_break:
+    value: "raw score desc, tx_id asc"
+    status: proposal
+  test_policy:
+    value: "기존 HI-Small Test 는 EXP-1~7 에서 이미 사용됨 → 탐색용. 독립 평가는 LI-Small 후보"
+    status: proposal
+  model_selection_split:
+    value: "Train 내부 홀드아웃(마지막 2일)으로 조기종료, Val 로 모델 비교"
+    status: proposal
+  ungrouped_positive_weight:
+    value: unit            # 그룹 없는 양성 = 크기 1 그룹처럼 가중치 1
+    alternatives: [median_group, exclude]
+    status: proposal
+  label_limited_masking:
+    value: "숨긴 양성은 손실에서 제외 (음성으로 바꾸지 않음)"
+    status: proposal

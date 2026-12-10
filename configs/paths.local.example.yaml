@@ -1,0 +1,5 @@
+# 개인 PC 경로 예시. configs/paths.local.yaml 로 복사해서 쓴다(Git 제외).
+roots:
+  source: C:/path/to/DLProject/data      # 이미 전처리된 raw/interim/processed 가 있는 곳 (읽기만 함)
+  work: data
+  outputs: outputs

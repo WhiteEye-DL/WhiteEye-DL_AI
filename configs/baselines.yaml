@@ -1,0 +1,94 @@
+# 기준 모델 · 손실 비교 실험 설정 (초안). 튜닝하지 않은 기본값 — 모델 간 공정 비교 · 실행 가능성 확인용.
+common:
+  seed: 42
+  env: A
+  train_neg_rate: 0.2          # Train 음성 줄이기(tx_id 해시, 재현 가능). 양성은 모두 사용
+  holdout_neg_rate: 0.2        # 내부 홀드아웃(조기 종료용)도 같은 비율로 줄임 → 홀드아웃 AP 는 Val AP 와 척도가 다름
+# 분할 프로필 (--profile 이름). 일 번호: Train 첫날(9/1) = 0. 양 끝 포함.
+# 프로필을 주지 않으면 예비 실험 방식(9/1~4 학습 · 9/5~6 홀드아웃 · 음성 0.2)으로 돈다(12/9 새벽 결과 재현용).
+split_profiles:
+  # 공통 조건 추천안(팀 합의 전): 9/1 은 이력 계산에만, 학습 9/2~5, 내부 검증 9/6, 음성 전체 사용
+  common_v1:     {train_days: [1, 4], holdout_days: [5, 5], train_neg_rate: 1.0, holdout_neg_rate: 1.0}
+  # 통제 실험용: 날짜만 common_v1 로, 음성 표본화(0.2)는 예비 실험과 같게
+  days_only:     {train_days: [1, 4], holdout_days: [5, 5], train_neg_rate: 0.2, holdout_neg_rate: 0.2}
+  # 통제 실험용: 날짜는 예비 실험 그대로(9/1~4 학습), 음성만 전체
+  neg_only:      {train_days: [0, 3], holdout_days: [4, 5], train_neg_rate: 1.0, holdout_neg_rate: 1.0}
+
+# lgbm 기본값은 12/9 새벽 예비 실험 재현용으로 그대로 둔다(값을 바꾸면 이전 결과가 재현되지 않음).
+# common_v1 의 공식 LightGBM 설정은 아래 D01~D03 항목의 params 다: num_leaves 31 · min_child_samples 100 ·
+# reg_lambda 10(L2 규제) · n_estimators 600 · early_stopping_rounds 80. 새 LightGBM 실험은 이 params 를 복사해 쓴다.
+lgbm:
+  num_leaves: 63
+  learning_rate: 0.05
+  n_estimators: 400
+  early_stopping_rounds: 50
+  subsample: 0.8
+  subsample_freq: 1
+  colsample_bytree: 0.8
+  min_child_samples: 50
+mlp:
+  arch: mlp
+  hidden: [256, 128]
+  lr: 0.001
+  epochs: 12
+  patience: 3
+  batch_size: 4096
+  dropout: 0.1
+resmlp:
+  arch: resmlp
+  width: 128
+  blocks: 3
+  lr: 0.001
+  epochs: 12
+  patience: 3
+  batch_size: 4096
+  dropout: 0.1
+
+# 실험 목록: model(lgbm|mlp|resmlp) · feature_set(basic|relhist) · loss · 표본 옵션
+experiments:
+  lgbm_basic:            {model: lgbm,   feature_set: basic,   loss: bce}
+  lgbm_relhist:          {model: lgbm,   feature_set: relhist, loss: bce}
+  mlp_basic:             {model: mlp,    feature_set: basic,   loss: bce}
+  mlp_relhist:           {model: mlp,    feature_set: relhist, loss: bce}
+  resmlp_relhist:        {model: resmlp, feature_set: relhist, loss: bce}
+  # 손실 · 불균형 비교 (같은 모델 mlp_relhist 에서 한 가지씩만 바꿈)
+  mlp_relhist_wbce:      {model: mlp, feature_set: relhist, loss: weighted_bce}
+  mlp_relhist_focal:     {model: mlp, feature_set: relhist, loss: focal, focal_alpha: 0.25, focal_gamma: 2.0}
+  mlp_relhist_posx5:     {model: mlp, feature_set: relhist, loss: bce, pos_resample: 5.0}
+  mlp_relhist_groupw:    {model: mlp, feature_set: relhist, loss: bce, group_weight_power: 1.0, ungrouped_policy: unit}
+  mlp_relhist_label50:   {model: mlp, feature_set: relhist, loss: bce, label_known_frac: 0.5, label_hide_by: group}
+  lgbm_relhist_groupw:   {model: lgbm, feature_set: relhist, loss: bce, group_weight_power: 1.0, ungrouped_policy: unit}
+  # 대조: 조기 종료 없이 400회 고정 (lgbm_relhist 가 29회에서 멈춰 groupw(400회)와 반복 수가 달랐음)
+  lgbm_relhist_n400:        {model: lgbm, feature_set: relhist, loss: bce, params: {early_stopping_rounds: 100000}}
+  lgbm_relhist_groupw_n400: {model: lgbm, feature_set: relhist, loss: bce, group_weight_power: 1.0, ungrouped_policy: unit, params: {early_stopping_rounds: 100000}}
+  # 원인 분석용 대조 (12/9 오전 · 모델 선택용 아님) — 한 가지씩만 바꿈
+  mlp_relhist_catmiss:      {model: mlp, feature_set: relhist, loss: bce, input: catmiss}          # 범주 one-hot + 결측 표시
+  lgbm_relhist_n400_impute: {model: lgbm, feature_set: relhist, loss: bce, impute: true, params: {early_stopping_rounds: 100000}}  # MLP 와 같은 입력
+  lgbm_relhist_n400_frac25: {model: lgbm, feature_set: relhist, loss: bce, train_frac: 0.25, params: {early_stopping_rounds: 100000}}
+  lgbm_relhist_n400_frac50: {model: lgbm, feature_set: relhist, loss: bce, train_frac: 0.5, params: {early_stopping_rounds: 100000}}
+  mlp_relhist_frac25:       {model: mlp, feature_set: relhist, loss: bce, train_frac: 0.25}
+  mlp_relhist_frac50:       {model: mlp, feature_set: relhist, loss: bce, train_frac: 0.5}
+  # 12/9 오후 통제 실험 · D 번호 실험 (--profile common_v1 와 함께 실행)
+  # 이재혁 12/8 LightGBM 설정: leaves 31 · min_child 100 · L2 10 · 최대 600회 · 조기 종료 80 (9/6 AP)
+  lgbm_relhist_jh:   {model: lgbm, feature_set: relhist, loss: bce, params: {num_leaves: 31, min_child_samples: 100, reg_lambda: 10, n_estimators: 600, early_stopping_rounds: 80}}
+  D01_lgbm_basic:    {model: lgbm,   feature_set: basic,   loss: bce, params: {num_leaves: 31, min_child_samples: 100, reg_lambda: 10, n_estimators: 600, early_stopping_rounds: 80}}
+  D02_lgbm_hist:     {model: lgbm,   feature_set: hist,    loss: bce, params: {num_leaves: 31, min_child_samples: 100, reg_lambda: 10, n_estimators: 600, early_stopping_rounds: 80}}
+  D03_lgbm_relhist:  {model: lgbm,   feature_set: relhist, loss: bce, params: {num_leaves: 31, min_child_samples: 100, reg_lambda: 10, n_estimators: 600, early_stopping_rounds: 80}}
+  D04_mlp_basic:     {model: mlp,    feature_set: basic,   loss: bce}
+  D05_mlp_relhist:   {model: mlp,    feature_set: relhist, loss: bce}
+  D06_resmlp_relhist: {model: resmlp, feature_set: relhist, loss: bce}
+  # 12/9 14시~ 정형 딥러닝 격차 원인 분석(A) · 개선(I) — common_v1, 기준 대비 한 가지만 바꿈. 시드 42로 탐색 → 유효하면 43 · 44
+  A01_lgbm_relhist_scaled:   {model: lgbm, feature_set: relhist, loss: bce, impute: true, params: {num_leaves: 31, min_child_samples: 100, reg_lambda: 10, n_estimators: 600, early_stopping_rounds: 80}}  # D03 + MLP 와 같은 입력(범주 코드 숫자화 · 결측 중앙값)
+  A02_mlp_relhist_catmiss:   {model: mlp,    feature_set: relhist, loss: bce, input: catmiss}      # D05 + 범주 one-hot · 결측 표시
+  A03_resmlp_relhist_catmiss: {model: resmlp, feature_set: relhist, loss: bce, input: catmiss}     # D06 + 범주 one-hot · 결측 표시
+  A04_resmlp_relhist_ep30:   {model: resmlp, feature_set: relhist, loss: bce, params: {epochs: 30, patience: 5}}  # D06 + 학습 에폭 상한 12→30
+  I01_resmlp_relhist_wbce:   {model: resmlp, feature_set: relhist, loss: weighted_bce}             # D06 + 가중 BCE
+  I02_resmlp_relhist_focal:  {model: resmlp, feature_set: relhist, loss: focal, focal_alpha: 0.25, focal_gamma: 2.0}  # D06 + Focal
+  # I06 (12/9): 9/1부터 쌓이는 열은 날짜가 뒤일수록 값이 커져 학습(9/2~5)과 Val(9/7~8) 분포가 다름. D03에서 한 묶음씩만 뺀다. 판단은 9/6 AP(holdout_ap_0906)
+  I06_ref_lgbm_relhist:        {model: lgbm,   feature_set: relhist, loss: bce, params: {num_leaves: 31, min_child_samples: 100, reg_lambda: 10, n_estimators: 600, early_stopping_rounds: 80}}  # D03과 같은 설정. 9/6 AP 기록용 기준(Val은 D03_s42와 같아야 함)
+  I06a_lgbm_relhist_noweekday: {model: lgbm,   feature_set: relhist, loss: bce, params: {num_leaves: 31, min_child_samples: 100, reg_lambda: 10, n_estimators: 600, early_stopping_rounds: 80}, drop_cols: [weekday]}  # 학습 요일(금~월)과 Val 요일(수 · 목)이 겹치지 않음
+  I06b_lgbm_relhist_nocum:     {model: lgbm,   feature_set: relhist, loss: bce, params: {num_leaves: 31, min_child_samples: 100, reg_lambda: 10, n_estimators: 600, early_stopping_rounds: 80}, drop_cols: [src_out_cnt, src_out_amt_sum, src_out_cnt_10080m, src_in_cnt, src_in_amt_sum, src_out_uniq, src_in_uniq, src_any_cnt, src_age, dst_out_cnt, dst_out_amt_sum, dst_in_cnt, dst_in_amt_sum, dst_in_cnt_10080m, dst_out_uniq, dst_in_uniq, dst_any_cnt, dst_age, pair_cnt, pair_rev_cnt]}  # 관측 길이에 따라 커지는 누적 횟수 · 합계 · 고유 상대 · 계좌 나이 · 쌍 누적
+  I06c_lgbm_relhist_nosnap:    {model: lgbm,   feature_set: relhist, loss: bce, params: {num_leaves: 31, min_child_samples: 100, reg_lambda: 10, n_estimators: 600, early_stopping_rounds: 80}, drop_cols: [snap_src_in_deg, snap_dst_in_deg, snap_src_out_deg, snap_dst_out_deg, snap_src_in_w, snap_dst_in_w, snap_src_out_w, snap_dst_out_w, snap_src_wcc_size, snap_dst_wcc_size, snap_src_recip_ratio, snap_dst_recip_ratio, snap_src_nbr_mean_deg, snap_dst_nbr_mean_deg, snap_src_pagerank, snap_dst_pagerank]}  # 전날까지 누적 그래프 스냅샷 통계
+  I01b_resmlp_relhist_wbce_pw5: {model: resmlp, feature_set: relhist, loss: weighted_bce, params: {pos_weight: 5}}  # I01 재확인: 기본 pos_weight(음성/양성 ≈ 985)에서 학습 불안정 → 5로만 바꿈
+  # 원인 분석(MLP): 이재혁 12/8 MLP 설정에 가깝게 — 범주 one-hot · 결측 표시, pos_weight 5, lr 2e-3, 128-64, 배치 8192, 최대 25 epoch(인내 4)
+  mlp_relhist_jh:    {model: mlp, feature_set: relhist, loss: weighted_bce, input: catmiss, params: {pos_weight: 5, lr: 0.002, hidden: [128, 64], batch_size: 8192, epochs: 25, patience: 4}}

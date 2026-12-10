@@ -1,0 +1,34 @@
+# 공통 평가 설정 (초안 — 팀 합의 전). 값만 바꾸면 모든 모델이 같은 방식으로 다시 채점된다.
+# 확정되지 않은 항목은 configs/team_rules.yaml 의 status 를 함께 본다.
+
+unit: transaction          # transaction | account   (account = 계좌 단위 집계 평가)
+budget_mode: daily         # daily: 하루마다 상위 K건 조사 / global: 구간 전체 상위 K건
+k_default: 500
+k_list: [100, 300, 500, 1000]
+target_recalls: [0.3, 0.5, 0.7]
+
+ranking:
+  score: raw               # 확률 보정 · 순위 변환 없이 모델 원점수 그대로
+  tie_break: tx_id_asc     # 같은 점수면 tx_id 가 작은 거래가 먼저 (계좌 단위면 account 번호 오름차순)
+
+threshold:
+  method: max_f1_on_val    # F1 은 Val 에서 정한 임계값 기준. Test 로 정하지 않음
+
+splits:
+  eval: [val]              # 이번 단계에서는 Val 만. Test 채점은 allow_test=True + 팀 합의 후
+  test_locked: true
+
+account:
+  side: src                # 거래 점수를 어느 계좌에 모을지: src | dst | both
+  agg: max                 # 계좌 점수 = 해당 계좌 거래 점수의 최댓값
+  label: any               # 계좌 라벨 = 구간 안에 양성 거래가 1건 이상
+
+groups:
+  # 패턴 파일(Patterns.txt)로 묶인 거래 = 그룹(사건). 그룹 없는 양성은 UNGROUPED 로 따로 센다.
+  size_bins: [1, 3, 6, 12, 1000000]   # [1,3) [3,6) [6,12) [12,∞)
+  discovery_rule: any_hit             # 그룹 안 거래가 조사 목록에 1건이라도 들어가면 발견
+
+breakdowns:                # FP/FN 을 나눠 볼 거래 속성 (평가 전용, 특성 아님)
+  - payment_format
+  - cross_currency
+  - same_bank

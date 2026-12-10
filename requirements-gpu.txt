@@ -1,0 +1,9 @@
+# Colab · Kaggle(T4) 설치용 — 결과에 영향을 주는 데이터 처리 · 모델 라이브러리만 고정.
+# torch · numpy · scipy · scikit-learn · pyarrow 는 플랫폼 기본 설치본 사용(CUDA 빌드 충돌 방지) → 노트북에서 버전만 기록.
+# 아래 버전은 2026-12-07~09 로컬(Windows, Python 3.14.6, CPU)에서 실제 실행 확인. GPU 에서의 설치 확인은 아직 안 함.
+polars==2.2.0
+lightgbm==4.7.0
+torch_geometric==2.8.1
+pyyaml==6.0.3
+psutil==7.2.2
+pytest==9.0.3
