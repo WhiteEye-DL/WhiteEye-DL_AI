@@ -469,6 +469,15 @@ def check_statement(text: str, refs: list[str], facts: CaseFacts, where: str, re
     everything = facts.all_values()
     derived = _derived(vals, facts)
     tx_amounts = {r: v for r, v in everything.items() if r.startswith("tx:") and r.rsplit(".", 1)[1] in TX_AMOUNT_FIELDS}
+    # 거래 ID 바로 뒤 괄호 "TX1(ACH, 2,400달러)" 안의 금액은 그 거래와 짝짓는다. 괄호 안 쉼표에서 절이 잘려
+    # 금액이 옆 거래 ID 와 같은 절이 되던 문제(맞는 문장은 막고, 두 거래 금액을 바꿔 쓴 문장은 통과). 괄호 안에 다른 거래 ID 가 있으면 제외.
+    paren_owner = []
+    for _s, e_, _t, tid in mentions:
+        pm = re.match(r"\s*\(([^()]*)\)", text[e_:]) if tid in txs else None
+        if pm:
+            ps, pe = e_ + pm.start(1), e_ + pm.end(1)
+            if not any(ps <= s2 < pe for s2, *_r in mentions):
+                paren_owner.append((ps, pe, tid))
     nums = _number_spans(body)
     for x, dec, pct, raw, ns, ne in nums:
         after = body[ne:ne + 6]
@@ -481,11 +490,15 @@ def check_statement(text: str, refs: list[str], facts: CaseFacts, where: str, re
                        or bool(AGG_WORDS.search(body[max(clause[0], ns - 12):ns])))
         pair_flag = False
 
-        # (1) 거래 ID ↔ 금액 짝: 같은 절에 나온 거래의 금액이어야 한다
-        in_clause = list(dict.fromkeys(tid for s, _e, _t, tid in mentions if clause[0] <= s < clause[1] and tid in txs))
+        # (1) 거래 ID ↔ 금액 짝: 같은 절에 나온 거래의 금액이어야 한다(거래 ID 바로 뒤 괄호 안이면 그 거래)
+        owner = next(((ps, pe, tid) for ps, pe, tid in paren_owner if ps <= ns < pe), None)
+        if owner:
+            in_clause, clause_txt = [owner[2]], body[owner[0]:owner[1]]
+        else:
+            in_clause = list(dict.fromkeys(tid for s, _e, _t, tid in mentions if clause[0] <= s < clause[1] and tid in txs))
         if is_amount and in_clause and not AGG_WORDS.search(clause_txt) and not any(r[:4] in ("agg:", "crit") for r in in_ref):
             cands = in_clause
-            if "각각" in clause_txt:   # "TX1 과 TX2 는 각각 a 와 b" → 순서대로 짝
+            if "각각" in clause_txt and not owner:   # "TX1 과 TX2 는 각각 a 와 b" → 순서대로 짝
                 amts = [n for n in nums if clause[0] <= n[4] < clause[1]
                         and (CURRENCY_AFTER.match(body[n[5]:n[5] + 6]) or any(_matches(n[0], n[1], False, v)
                                                                             for v in tx_amounts.values()))]

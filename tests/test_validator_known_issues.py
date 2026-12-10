@@ -177,3 +177,19 @@ def test_window_24h_not_a_free_number(cases, text, refs):
     assert "UNBOUND_NUMBER" in r.codes() or "MISBOUND_NUMBER" in r.codes(), [i.to_dict() for i in r.issues]
 
 
+# ============================================================================ 6. 괄호 안 쉼표 → 다른 거래와 금액 짝(#6 리뷰 4 · #8)
+def test_paren_amount_bound_to_preceding_tx(cases):
+    ok = run(cases["C1"], facts=[{"text": "TX4995(ACH, 2,400달러)와 TX4996(ACH, 2,250달러)은 같은 계좌가 보낸 거래입니다.",
+                                  "refs": ["tx:4995.amount_paid", "tx:4996.amount_paid"]}])
+    assert ok.ok, [i.to_dict() for i in ok.issues]
+    ok2 = run(cases["C1"], facts=[{"text": "TX4995(904:C0003, 2400.0)과 TX4996(905:D0004, 2250.0)",
+                                   "refs": ["tx:4995.amount_paid", "tx:4996.amount_paid"]}])
+    assert ok2.ok, [i.to_dict() for i in ok2.issues]
+
+
+def test_paren_amount_swap_caught(cases):
+    bad = run(cases["C1"], facts=[{"text": "TX4995(ACH, 2,250달러)와 TX4996(ACH, 2,400달러)은 같은 계좌가 보낸 거래입니다.",
+                                   "refs": ["tx:4995.amount_paid", "tx:4996.amount_paid"]}])
+    assert bad.codes().count("TX_AMOUNT_MISMATCH") == 2, [i.to_dict() for i in bad.issues]
+
+
