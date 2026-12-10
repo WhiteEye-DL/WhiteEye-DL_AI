@@ -15,7 +15,8 @@
 | 3 | `check_data.py` | id 형식·필수 칸·중복·정답 연결·근거 문구 점검 |
 | 4 | `eval_search.py [--final]` | BM25 · 임베딩 · RRF 하이브리드 평가 → `experiments/rag/search_<split>.md` |
 | 5 | `eval_llm_only.py [--final]` | 검색 없는 LLM 단독(S01) 채점. 하위 에이전트 출력 `experiments/rag/s01_<split>_raw.json` 필요 |
+| 6 | `eval_all_gold.py` | 보조 지표 all-gold@5(정답 조각 2개 이상인 질문에서 모두 찾았는지). 4번 결과 jsonl만 읽음 → `experiments/rag/all_gold.md` |
 
 - 검색기(`retrieval.py`)는 모두 `search(질문, k) -> [(조각 id, 점수)]` 형태다. 조각 id는 공통 스키마의 `doc_id`와 같다.
 - **final은 설정을 고정한 뒤 한 번만 쓴다.** 설정은 `experiments/rag/search_config.md`.
-- 필요 패키지: `kiwipiepy`, `sentence-transformers` (임베딩 모델은 처음 실행 때 Hugging Face에서 받는다. bge-m3 약 2.3GB, e5-base 약 1.1GB)
+- 필요 패키지: `kiwipiepy`, `sentence-transformers` (버전은 `requirements.txt`에 고정) (임베딩 모델은 처음 실행 때 Hugging Face에서 받는다. bge-m3 약 2.3GB, e5-base 약 1.1GB)
