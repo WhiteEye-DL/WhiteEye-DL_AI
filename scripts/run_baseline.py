@@ -21,6 +21,7 @@ import numpy as np
 import polars as pl
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from whiteeye.baselines.fit_range import FitStats, scaler_fit_rows  # noqa: E402
 from whiteeye.baselines.losses import group_size_weights  # noqa: E402
 from whiteeye.baselines.models import (feature_sets, predict_lgbm, predict_torch, train_lgbm,  # noqa: E402
                                        train_torch)
@@ -28,7 +29,6 @@ from whiteeye.baselines.sampling import hash_unit, label_limited_mask, negative_
 from whiteeye.evaluate import EvalConfig, evaluate, to_markdown  # noqa: E402
 from whiteeye.features.leakage import check_feature_names  # noqa: E402
 from whiteeye.features.loader import all_feature_columns, load_matrix  # noqa: E402
-from whiteeye.features.scaling import TrainOnlyScaler  # noqa: E402
 from whiteeye.utils import env_dir, load_config, root_dir, rss_mb, save_json, set_seed, work_dir  # noqa: E402
 
 
@@ -63,6 +63,10 @@ class Data:
             tr_rate, ho_rate = bcfg["common"]["train_neg_rate"], bcfg["common"]["holdout_neg_rate"]
             tr_days, ho_days = [0, last - hold_days], [last - hold_days + 1, last]
         y = m["is_laundering"].astype(np.int8)
+        # 변환 통계(정규화 · 범주 목록 · 결측 여부)는 학습 날짜 ∩ 9/2~5 의 표본화 전 전체 행에서만 구한다(DATA_SPEC §7-2)
+        fit_rows = scaler_fit_rows(day, is_tr)
+        self.fit = FitStats.fit(X[fit_rows], self.cols, self.CAT_COLS, day[fit_rows])
+        del fit_rows
         tr_idx = np.flatnonzero(is_tr)
         ho_idx = np.flatnonzero(is_ho)
         if tr_rate < 1.0:
@@ -74,7 +78,8 @@ class Data:
         self.split_info = {"profile": (profile or {}).get("name", "prelim"), "train_days": tr_days, "holdout_days": ho_days,
                            "train_neg_rate": tr_rate, "holdout_neg_rate": ho_rate,
                            "n_train": len(tr_idx), "pos_train": int(self.ytr.sum()),
-                           "n_holdout": len(ho_idx), "pos_holdout": int(self.yho.sum())}
+                           "n_holdout": len(ho_idx), "pos_holdout": int(self.yho.sum()),
+                           "scaler_fit_days": self.fit.days, "n_scaler_fit": self.fit.n_rows}
         del X, m
         gc.collect()
         self.Xva, mv = load_matrix(env, ["val"], self.cols)
@@ -97,7 +102,7 @@ class Data:
     CAT_COLS = ("payment_format_code", "payment_currency_code", "receiving_currency_code", "src_entity_type", "dst_entity_type")
 
     def catmiss(self, fs):
-        """원인 분석용 입력: 범주 코드는 one-hot(Train 에 있던 값만), 결측이 있는 열은 결측 표시 열 추가.
+        """원인 분석용 입력: 범주 코드는 one-hot(적합 행에 있던 값만), 결측이 있는 열은 결측 표시 열 추가.
         기본 scaled() 는 범주 코드를 숫자로 log · 표준화하고 결측을 중앙값으로 채운다(정보 손실 가능)."""
         key = ("catmiss", fs)
         if key not in self._scalers:
@@ -105,8 +110,8 @@ class Data:
             Str, Sho, Sva, _ = self.scaled(fs)
             num = [j for j, c in enumerate(cols) if c not in self.CAT_COLS]
             cats = [j for j, c in enumerate(cols) if c in self.CAT_COLS]
-            miss = [j for j in num if np.isnan(Xtr_raw[:, j]).any()]
-            vocab = {j: np.unique(Xtr_raw[:, j][~np.isnan(Xtr_raw[:, j])]) for j in cats}
+            miss = [j for j in num if self.fit.has_nan[cols[j]]]
+            vocab = {j: self.fit.vocab[cols[j]] for j in cats}
 
             def build(raw, sc):
                 parts = [sc[:, num]]
@@ -124,7 +129,7 @@ class Data:
     def scaled(self, fs):
         if fs not in self._scalers:
             Xtr, Xho, Xva, cols = self.view(fs)
-            sc = TrainOnlyScaler().fit(Xtr)               # Train 으로만 적합
+            sc = self.fit.scaler_for([self.cols.index(c) for c in cols])   # 9/2~5 적합 통계(__init__)
             self._scalers[fs] = (sc.transform(Xtr), sc.transform(Xho), sc.transform(Xva), cols)
         return self._scalers[fs]
 
