@@ -16,3 +16,10 @@ E12b_남은차이: [[x1_noweek, lgbm_noweek], [x5_noweek_quant, lgbm_noweek], [x
 E13a_무증강: [[aug_replicate, aug_none], [aug_weighted, aug_none], [aug_interpolate, aug_none], [aug_gan2k, aug_none], [aug_gan6k, aug_none]]
 E13b_생성품질: [[aug_gan2k, aug_replicate], [aug_gan6k, aug_replicate], [aug_gan2k, aug_gauss], [aug_gan6k, aug_gauss]]
 E13c_대조: [[aug_real_neg, aug_none]]
+# 8차 묶음: 요일 열을 뺀 그래프 비교
+N02_그래프: [[x8_gine_noweek, x7_tx_noweek], [w0_nbr, x7_tx_noweek]]
+N03_쌍: [[w1_pair, w0_nbr]]
+N04_같은날: [[w2_minute, w0_nbr]]
+N05_대조: [[w3_both, w3_shuffle], [w3_both, w3_permute], [w3_shuffle, x7_tx_noweek], [w3_both, x7_tx_noweek], [w3_both, x1_noweek]]
+N06_설계: [[w3_sum, w3_both], [w3_max, w3_both], [w3_attn, w3_both], [w3_notime, w3_both], [w3_sin, w3_both], [w3_nocount, w3_both], [w3_k8, w3_both]]
+N11_간선이력: [[e1_gine_hist_nw, x8_gine_noweek], [e2_nbr_hist_nw, w3_both]]

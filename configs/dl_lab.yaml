@@ -64,6 +64,7 @@ groups:
     r6_old_lr6e3: {preset: old_gnn, target: tx_hist_rel, lr: 0.006}
     g2_gine_old: {preset: old_gnn, target: tx_hist_rel, enc: gine}          # 기존 gine_full 을 이 검증 방식으로 다시 잰 값
     g3_gine_pw6_lr6e3: {preset: old_gnn, target: tx_hist_rel, enc: gine, pos_weight: 6.275, lr: 0.006}
+  unused:       # 요일 열이 든 정의. graph_nw 로 대신하므로 돌리지 않는다
     e1_gine_hist: {preset: common, target: tx, enc: gine, edge: tx_hist}    # 메시지 간선에 그 거래 시점까지의 이력(직전 간격 · 건수)
     e2_nbr_hist: {preset: common, target: tx, enc: nbr, pair: true, cutoff: minute, edge: tx_hist}
   shift:        # E12: 검증일 입력이 학습 범위를 벗어나는 문제. 기준선은 ref 의 같은 모델
@@ -77,3 +78,20 @@ groups:
     x8_gine_noweek: {preset: common, target: tx, enc: gine, drop: [weekday]}
     lgbm_noweek: {preset: lgbm, target: tx_hist_rel, drop: [weekday]}       # 대조: 트리는 영향이 작아야 한다
     lgbm_tx_noweek: {preset: lgbm, target: tx, drop: [weekday]}
+  graph_nw:     # E03~E06 · E11 을 요일 열 없이 다시 정의(E12 의 x7 · x8 이 지지됨). 기준선은 x7_tx_noweek · x8_gine_noweek
+    w0_nbr: {preset: common, target: tx, drop: [weekday], enc: nbr}  # 전날까지, 쌍 표시 없음
+    w1_pair: {preset: common, target: tx, drop: [weekday], enc: nbr, pair: true}
+    w2_minute: {preset: common, target: tx, drop: [weekday], enc: nbr, cutoff: minute}
+    w3_both: {preset: common, target: tx, drop: [weekday], enc: nbr, pair: true, cutoff: minute}
+    w3_shuffle: {preset: common, target: tx, drop: [weekday], enc: nbr, pair: true, cutoff: minute, shuffle_nbr: true}  # 대조: 남의 이웃
+    w3_permute: {preset: common, target: tx, drop: [weekday], enc: nbr, pair: true, cutoff: minute, permute: true}  # 대조: 라벨 순열
+    e2_nbr_hist_nw: {preset: common, target: tx, drop: [weekday], enc: nbr, pair: true, cutoff: minute, edge: tx_hist}
+    e1_gine_hist_nw: {preset: common, target: tx, drop: [weekday], enc: gine, edge: tx_hist}
+  design_nw:    # E06: w3_both 에서 한 요소씩
+    w3_sum: {preset: common, target: tx, drop: [weekday], enc: nbr, pair: true, cutoff: minute, agg: sum}
+    w3_max: {preset: common, target: tx, drop: [weekday], enc: nbr, pair: true, cutoff: minute, agg: max}
+    w3_attn: {preset: common, target: tx, drop: [weekday], enc: nbr, pair: true, cutoff: minute, agg: attn}
+    w3_notime: {preset: common, target: tx, drop: [weekday], enc: nbr, pair: true, cutoff: minute, time: none}
+    w3_sin: {preset: common, target: tx, drop: [weekday], enc: nbr, pair: true, cutoff: minute, time: sin}
+    w3_nocount: {preset: common, target: tx, drop: [weekday], enc: nbr, pair: true, cutoff: minute, count: false}
+    w3_k8: {preset: common, target: tx, drop: [weekday], enc: nbr, pair: true, cutoff: minute, k: 8}
