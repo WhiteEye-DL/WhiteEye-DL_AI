@@ -2,9 +2,20 @@
 
 파일: 이 폴더(`docs/result_contract/`)의 `fixtures/` · `schemas/` · `be_tests/`
 
+## 지금 바로 빌드하기 (모델 점수가 오기 전)
+점수가 없어도 070 화면을 연결해 볼 수 있게 입력 파일 만드는 스크립트를 넣었습니다. 첫 명령은 AI 저장소(브랜치 `exp/bank070-weekend`), 나머지는 BE 저장소에서 실행합니다. AI 쪽은 파이썬 3.10 이상에 `pip install polars numpy scipy scikit-learn`만 있으면 됩니다.
+
+```bash
+python scripts/bank070/make_be_input.py --raw <HI-Small_Trans.csv> --out outputs/be_input_070_demo --demo-score amount
+python -m whiteeye_be.prepare_model_sample --source <위에서 만든 폴더> --out data/inputs_070
+WHITEEYE_K=500 python -m whiteeye_be.build --inputs data/inputs_070 --out data/serve_070
+```
+
+PowerShell에서는 마지막 줄을 `$env:WHITEEYE_K=500; python -m whiteeye_be.build --inputs data/inputs_070 --out data/serve_070`로 바꿔 주세요. 거래는 이미 070 관여분(9/1~9/8)만 들어 있고 `amount_usd`와 070 안 순위도 채워져 있어, 아래 1~4번은 이 파일로 해결됩니다. 정상이면 거래 371,380건, 점수 하루 49,726건, 하루 목록 500건이 나옵니다(빌드 약 2분). `--out` 폴더가 이미 있으면 멈추니 새 이름을 써 주세요. **점수는 금액 큰 순서일 뿐 모델 결과가 아니니** 캡처나 발표에 쓰지 말아 주세요. 모델 점수가 나오면 같은 스크립트에 `--scores`로 넣어 폴더만 바꾸면 됩니다. ③ · ⑤는 아직 `false`로 나오므로(상위 100건 × 2일 모두) 아래 5번은 그대로 남아 있습니다.
+
 ## 바로 할 일 (순서대로)
 1. **거래를 가장 먼저 거르기.** `build()`에 들어가는 거래(raw)를 원본 은행 문자열 `"070"`(`from_bank`·`to_bank`)로 자르면 관련 거래 · 기준 · CaseFacts · 마감 · 묶음이 모두 070 시야가 됩니다. 점수 파일만 자르면 근거에 타행 거래가 그대로 나옵니다(테스트 A2).
-   - 지금 입력에는 `from_bank`·`to_bank` 문자열 열이 없습니다(`contracts.py:11`, `prepare_model_sample.py:44-45`는 정수 ID로 계좌를 만듦). AI가 넘길 거래 파일에 두 열을 추가해 드려야 합니다.
+   - 지금 입력에는 `from_bank`·`to_bank` 문자열 열이 없습니다(`contracts.py:11`, `prepare_model_sample.py:44-45`는 정수 ID로 계좌를 만듦). 위 스크립트가 만드는 거래 파일에는 두 열이 있지만 `prepare_model_sample`이 버립니다.
    - 계좌 표기는 `70:100428660`입니다. `"070:"`로 찾으면 0건입니다.
 2. **거래는 9/1부터, 점수는 9/7~8만.** 하루치만 넣으면 기준 ④가 이력 부족으로 판단 불가가 됩니다.
 3. **`amount_usd`를 꼭 넣기.** 070은 통화가 다른 거래가 0건이라 `usd_rates()`(`build.py:68`)가 오류로 멈춥니다(실제 데이터로 확인).
