@@ -45,3 +45,17 @@ groups:
     f2_nbr: {preset: common, target: tx_hist_rel, enc: nbr, pair: true, cutoff: minute}
     f3_nbr_late: {preset: common, target: tx_hist_rel, enc: nbr, pair: true, cutoff: minute, fuse: late}
     f2_shuffle: {preset: common, target: tx_hist_rel, enc: nbr, pair: true, cutoff: minute, shuffle_nbr: true}
+  imbalance:    # E08: 기준선은 ref 의 mlp_full. 갱신 횟수는 모두 1500 으로 같다
+    i1_wbce_sqrt: {preset: common, target: tx_hist_rel, pos_weight: 26}      # 약 sqrt(음성/양성)
+    i2_wbce_ratio: {preset: common, target: tx_hist_rel, pos_weight: ratio}
+    i3_focal: {preset: common, target: tx_hist_rel, loss: focal}
+    i4_pos8: {preset: common, target: tx_hist_rel, pos_per_batch: 8}         # 배치마다 양성 8건 추가(복제 노출)
+    i5_pos32: {preset: common, target: tx_hist_rel, pos_per_batch: 32}
+  optim:        # E09: 기준선은 ref 의 mlp_full. 한 요소씩
+    o1_lr3e4: {preset: common, target: tx_hist_rel, lr: 0.0003}
+    o2_lr3e3: {preset: common, target: tx_hist_rel, lr: 0.003}
+    o3_steps5000: {preset: common, target: tx_hist_rel, steps: 5000}
+    o4_batch1024: {preset: common, target: tx_hist_rel, batch: 1024}
+    o5_small: {preset: common, target: tx_hist_rel, width: 32, blocks: 1}
+    o6_drop3: {preset: common, target: tx_hist_rel, dropout: 0.3}
+    o7_wd1e2: {preset: common, target: tx_hist_rel, wd: 0.01}
