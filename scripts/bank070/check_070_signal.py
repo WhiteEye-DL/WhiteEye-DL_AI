@@ -23,7 +23,7 @@ from whiteeye.utils import data_path, processed_dir  # noqa: E402
 
 RNG = np.random.default_rng(1212)
 P = dict(objective="binary", num_leaves=31, min_child_samples=100, lambda_l2=10, learning_rate=0.05, bagging_fraction=0.8,
-         bagging_freq=1, feature_fraction=0.8, verbose=-1, num_threads=4)     # D03 계열 설정(새로 고르지 않음)
+         bagging_freq=1, feature_fraction=0.8, verbose=-1, num_threads=6)     # D03 계열 설정(새로 고르지 않음)
 R: dict = {}
 
 
@@ -383,6 +383,40 @@ def part4(out):
     print(json.dumps({a: b for a, b in o.items() if a not in ("비교표", "부분집합")}, ensure_ascii=False, default=float), flush=True)
 
 
+# ================================================================== 5. 거래 특성만 쓴 모델의 약한 신호 재확인
+def part5(out, n_perm=40):
+    """3부에서 '거래 특성'만 AUC 0.546 이 나와, 순열 · 앞 방향 예측 · 쓰지 않은 날(9/1)로 다시 확인한다. 9/7~8 은 보지 않는다."""
+    F, G = load("070")
+    cols = [c for c in G["basic"] if c not in G["constant_on_fit_days"]]
+    cats = [i for i, c in enumerate(cols) if c in G["categorical"]]
+    X, y, day = mat(F, cols), F["y"].to_numpy().astype(int), F["day"].to_numpy()
+    m = day >= 1
+    o, rows = {}, []
+    p = lodo_scores(X[m], y[m], day[m], cats, (42,)); ob = day_mean(y[m], p, day[m])
+    o["하루씩 빼기(day 1~5)"] = {**ob, "날짜별 AUC": {int(d): ap_auc(y[m][day[m] == d], p[day[m] == d])["roc_auc"] for d in range(1, 6)}}
+    print(o, flush=True)
+    for name, tr, te in (("9/2~5 학습 → 9/6", (day >= 1) & (day <= 4), day == 5), ("9/2~6 학습 → 9/1(한 번도 안 쓴 날)", m, day == 0)):
+        for s in range(42, 47):
+            r = ap_auc(y[te], fit(X[tr], y[tr], cats, s, 100)[0].predict(X[te]))
+            rows.append({"시험": name, "seed": s, "양성": int(y[te].sum()), "기저율": float(y[te].mean()), **r})
+        a = np.mean([r["roc_auc"] for r in rows if r["시험"] == name]); sd = np.sqrt(1 / 12 / y[te].sum())
+        o[name] = {"AUC 평균(시드 5개)": float(a), "무작위 표준편차": float(sd), "p(단측)": float(stats.norm.sf((a - .5) / sd)),
+                   "AP 평균": float(np.mean([r["average_precision"] for r in rows if r["시험"] == name])), "기저율": float(y[te].mean())}
+        print(name, o[name], flush=True)
+    pl.DataFrame(rows).write_csv(out / "c5_070_basic_forward.csv")
+    null = []
+    for r in perm_pos(day[m], y[m], n_perm):
+        yy = np.zeros(m.sum(), int); yy[r] = 1
+        null.append(day_mean(yy, lodo_scores(X[m], yy, day[m], cats, (42,)), day[m])["auc"])
+        if len(null) % 10 == 0:
+            print(len(null), np.mean(null), np.std(null), flush=True)
+    null = np.array(null)
+    o["순열"] = {"횟수": n_perm, "평균": float(null.mean()), "표준편차": float(null.std(ddof=1)), "최대": float(null.max()),
+               "p(단측)": float((1 + (null >= ob["auc"]).sum()) / (1 + n_perm)), "정규근사 p": float(stats.norm.sf((ob["auc"] - null.mean()) / null.std(ddof=1)))}
+    R["5_거래특성_재확인"] = o
+    print(o["순열"], flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, required=True)
@@ -395,7 +429,8 @@ def main():
     a.out.mkdir(parents=True, exist_ok=True)
     raw, proc = a.raw or data_path("raw"), a.processed or processed_dir()
     for p in a.part:
-        {1: lambda: part1(a.out, raw), 2: lambda: part2(a.out), 3: lambda: part3(a.out, raw, proc), 4: lambda: part4(a.out)}[p]()
+        {1: lambda: part1(a.out, raw), 2: lambda: part2(a.out), 3: lambda: part3(a.out, raw, proc), 4: lambda: part4(a.out),
+         5: lambda: part5(a.out)}[p]()
         fp = a.out / "check_summary.json"
         old = json.loads(fp.read_text("utf-8")) if fp.exists() else {}
         fp.write_text(json.dumps({**old, **R}, ensure_ascii=False, indent=1, default=float), "utf-8")

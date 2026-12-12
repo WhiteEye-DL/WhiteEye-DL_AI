@@ -126,7 +126,7 @@ def lodo(X, y, day, cats, seed=42, n_round=100):
         ds = lgb.Dataset(X[tr], y[tr], categorical_feature=cats, free_raw_data=True)
         m = lgb.train({"objective": "binary", "num_leaves": 31, "min_child_samples": 100, "lambda_l2": 10, "learning_rate": 0.05,
                        "bagging_fraction": 0.8, "bagging_freq": 1, "feature_fraction": 0.8, "verbose": -1, "seed": seed,
-                       "num_threads": 8}, ds, n_round)
+                       "num_threads": 6}, ds, n_round)
         p[te] = m.predict(X[te])
     r = [ap_auc(y[day == d], p[day == d]) for d in np.unique(day)]
     w = np.array([y[day == d].sum() for d in np.unique(day)], float)
@@ -139,8 +139,15 @@ def lodo_test(F, y, cols, catcols, name, n_perm):
     day = F["day"].to_numpy()
     X = F.select(pl.col(c).cast(pl.Float32) for c in cols).to_numpy()
     cats = [i for i, c in enumerate(cols) if c in catcols]
-    obs = np.mean([lodo(X, y, day, cats, s) for s in (42, 43, 44)], 0)
+    obs = np.mean([lodo(X, y, day, cats, s) for s in ((42, 43, 44) if n_perm else (42,))], 0)
     null = []
+    if n_perm == 0:      # 순열 생략: AUC 표준편차 이론값 √(1/12·양성 수)로 근사(특성별 순열에서 얻은 값과 같음)
+        sd = float(np.sqrt(1 / (12 * y.sum())))
+        o = {"data": name, "features": len(cols), "n": len(y), "pos": int(y.sum()), "auc": float(obs[0]), "ap": float(obs[1]),
+             "ap_over_base": float(obs[2]), "null_auc_mean": 0.5, "null_auc_sd": sd, "n_perm": 0,
+             "p_auc": float(stats.norm.sf((obs[0] - 0.5) / sd))}
+        print(name, o, flush=True)
+        return o
     for r in perm_pos(day, y, n_perm):
         yy = np.zeros_like(y); yy[r] = 1
         null.append(lodo(X, yy, day, cats))
@@ -174,7 +181,7 @@ def main():
     ap.add_argument("--processed", type=Path)
     ap.add_argument("--raw", type=Path)
     ap.add_argument("--perm", type=int, default=10000)
-    ap.add_argument("--model-perm", type=int, default=40)
+    ap.add_argument("--model-perm", type=int, default=0, help="모델 신호 순열 수(0 이면 이론 근사, 40 은 1GHz 에서 1시간 이상)")
     a = ap.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -291,6 +298,12 @@ def main():
                                           "오즈비": float(fe[0]), "p": float(fe[1])}
     del base, b14, d4, k1, q
 
+    cnt = allf.group_by("day").agg(pl.len(), pl.col("y").sum()).sort("day").rows()
+    rb = random_baseline([(f"day {d}", int(n), int(k)) for d, n, k in cnt if d >= 5])
+    rb.write_csv(a.out / "t9_random_baseline.csv"); print(rb, flush=True)
+    (a.out / "summary.json").write_text(json.dumps(S, ensure_ascii=False, indent=1, default=float), "utf-8")
+    del allf
+
     # ---- 모델 신호: 070 시야 / 070 거래에 전체 시야 특성 / 012(양성 대조)
     res = []
     catc = G["categorical"].keys()
@@ -320,9 +333,6 @@ def main():
     pl.DataFrame(res).write_csv(a.out / "t8_model_signal_lodo.csv")
     S["model_signal"] = res
 
-    cnt = allf.group_by("day").agg(pl.len(), pl.col("y").sum()).sort("day").rows()
-    rb = random_baseline([(f"day {d}", int(n), int(k)) for d, n, k in cnt if d >= 5])
-    rb.write_csv(a.out / "t9_random_baseline.csv"); print(rb, flush=True)
     (a.out / "summary.json").write_text(json.dumps(S, ensure_ascii=False, indent=1, default=float), "utf-8")
     print("끝", flush=True)
 

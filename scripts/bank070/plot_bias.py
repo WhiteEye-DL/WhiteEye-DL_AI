@@ -91,7 +91,7 @@ def main():
     fig, ax = plt.subplots(figsize=(8, 2.9))
     for i, x in enumerate(m.to_dicts()[::-1]):
         lo, hi = x["null_auc_mean"] - 2 * x["null_auc_sd"], x["null_auc_mean"] + 2 * x["null_auc_sd"]
-        ax.hlines(i, lo, hi, color=GRAY, lw=8, label="라벨을 섞었을 때(평균 ± 2 표준편차)" if i == 0 else None)
+        ax.hlines(i, lo, hi, color=GRAY, lw=8, label="라벨이 무작위일 때(0.5 ± 2 표준편차, 이론값)" if i == 0 else None)
         ax.plot(x["auc"], i, "o", color=BLUE, ms=9, mec="white", mew=1.5, label="실제 라벨" if i == 0 else None)
         ax.text(x["auc"] + 0.012, i + 0.2, f"{x['auc']:.3f}", fontsize=9.5)
     ax.set_yticks(range(m.height), m["data"].to_list()[::-1])
