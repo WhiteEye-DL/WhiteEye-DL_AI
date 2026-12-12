@@ -1,0 +1,13 @@
+# 가설 등록부의 비교 목록: [조건, 기준]. 묶음 안에서 Holm 보정
+E00_기준: [[mlp_tx, lgbm_tx], [mlp_hist, lgbm_hist], [mlp_full, lgbm_full]]
+E01_학습방식: [[r1_old_nopw, r0_old], [r2_old_batch, r0_old], [r3_old_head, r0_old], [r4_old_steps, r0_old], [mlp_full, r0_old]]
+E02_그래프: [[g0_gine, mlp_tx], [g1_gine_mean, g0_gine]]
+E03_쌍: [[n1_pair, n0_nbr]]
+E04_같은날: [[n2_minute, n0_nbr]]
+E05_대조: [[n3_both, n3_shuffle], [n3_both, n3_permute], [n3_shuffle, mlp_tx], [n3_both, mlp_tx], [n3_both, mlp_full]]
+E06_설계: [[n3_sum, n3_both], [n3_max, n3_both], [n3_attn, n3_both], [n3_notime, n3_both], [n3_sin, n3_both], [n3_nocount, n3_both], [n3_k8, n3_both]]
+E07_추가정보: [[f0_gine, mlp_full], [f1_gine_late, mlp_full], [f2_nbr, mlp_full], [f3_nbr_late, mlp_full], [f2_nbr, f2_shuffle]]
+E08_불균형: [[i1_wbce_sqrt, mlp_full], [i2_wbce_ratio, mlp_full], [i3_focal, mlp_full], [i4_pos8, mlp_full], [i5_pos32, mlp_full]]
+E09_최적화: [[o1_lr3e4, mlp_full], [o2_lr3e3, mlp_full], [o3_steps5000, mlp_full], [o4_batch1024, mlp_full], [o5_small, mlp_full], [o6_drop3, mlp_full], [o7_wd1e2, mlp_full]]
+E10_공식설정: [[r5_old_pw6, r0_old], [r6_old_lr6e3, r0_old], [g3_gine_pw6_lr6e3, g2_gine_old], [g2_gine_old, r0_old]]
+E11_간선이력: [[e1_gine_hist, g0_gine], [e2_nbr_hist, n3_both]]
