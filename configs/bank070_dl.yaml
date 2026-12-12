@@ -1,0 +1,51 @@
+# 은행 관측 범위(A) 딥러닝 임시 재현 · 통제 실험 (wk1212, preliminary — 공식 모델 아님)
+# 실행: python scripts/bank070/run_dl.py --config configs/bank070_dl.yaml --data <wk1212_070A 또는 wk1212_012A 폴더> --out <결과 폴더>
+# 설정은 실행 전에 정했다. 선택 · 조기 종료는 day 5(9/6) AP 만 본다. 평가일(9/7~8) 라벨은 학습 코드가 읽지 않는다.
+# 은행별 시드. 012 는 학습 양성이 48건뿐이라 5개. 012 는 양성 대조(E9 탐색, 별도 표)이며 070 결과와 합치지 않는다
+seeds: {"070": [42, 43, 44], "012": [42, 43, 44, 45, 46]}
+
+# Residual MLP = baselines.models.build_mlp("resmlp"). 구조는 baselines.yaml 의 resmlp(width 128 · blocks 3)와 같다.
+# 070 은 학습 행이 16만이라 epoch 당 갱신이 40번뿐이므로 에폭 상한 · 인내만 늘렸다(12 · 3 → 60 · 10).
+mlp: {arch: resmlp, width: 128, blocks: 3, dropout: 0.1, lr: 0.001, weight_decay: 0.00001, batch_size: 4096,
+      epochs: 60, patience: 10, loss: bce}
+
+# 저장소의 snapshot_gnn.EdgeGNN(GINE 정 · 역방향 2층). 하루 = 전체 배치 1회, epoch 당 갱신 4번(day 1~4)
+# 메시지 그래프 = 대상 날짜보다 앞선 날짜의 070 관여 거래만. 엣지 특성은 거래 정보(tx 묶음)와 경과일.
+gnn: {hidden: 64, layers: 2, lr: 0.001, epochs: 200, patience: 30, loss: weighted_bce, edge_features: tx}
+
+# 증강 비교: 고정 인코더의 64차원 거래 임베딩(분류기 첫 선형층 출력) 위에 같은 헤드를 새로 학습
+# aug_mult 9 = 학습 양성 1건당 9건 추가(070: 228 → +2,052, 012: 48 → +432). 가중 손실은 같은 양만큼 양성 가중치 10
+augment:
+  encoder: gine_full
+  aug_mult: 9
+  knn: 5
+  head: {arch: mlp, hidden: [64], dropout: 0.1, lr: 0.001, weight_decay: 0.00001, batch_size: 4096,
+         epochs: 60, patience: 10, loss: bce}
+  gan: {kind: wgan_gp, noise: 32, hidden: 64, steps: 2000, critic_steps: 5, lr: 0.0002, gp: 10.0, batch: 128}
+
+# 단계별 실행 목록(위에서 아래로 = 우선순위). seeds 를 적으면 그 실행만 다른 시드 사용
+stages:
+  mlp:
+    resmlp_tx: {kind: mlp, features: tx}
+    resmlp_tx_hist: {kind: mlp, features: tx_hist}
+    resmlp_tx_hist_rel: {kind: mlp, features: tx_hist_rel}
+    resmlp_tx_hist_rel__permlabel: {kind: mlp, features: tx_hist_rel, permute_labels: true, seeds: [42]}
+  gnn:
+    gine_tx: {kind: gnn, features: tx}                  # 대상 거래 정보 + 그래프 메시지(이력은 그래프로만)
+    gine_full: {kind: gnn, features: tx_hist_rel}       # 대상 거래의 손 특성 전부 + 그래프 메시지
+    gine_full__permlabel: {kind: gnn, features: tx_hist_rel, permute_labels: true, seeds: [42]}
+  control:                                              # gine_tx · gine_full 에서 한 가지만 바꿈
+    gine_tx__nomsg: {kind: gnn, features: tx, control: nomsg}                # 메시지 차단(노드 상수 + 대상 특성만)
+    gine_tx__noedge: {kind: gnn, features: tx, control: noedge}              # 엣지 특성 제거(연결 구조만)
+    gine_tx__nodeperm: {kind: gnn, features: tx, control: nodeperm}          # 그래프는 그대로, 계좌 자리만 무작위
+    gine_tx__rewire: {kind: gnn, features: tx, control: rewire}              # 같은 날 안에서 수취 계좌를 섞음(차수 보존)
+    gine_full__nomsg: {kind: gnn, features: tx_hist_rel, control: nomsg}
+    gine_full__noedge: {kind: gnn, features: tx_hist_rel, control: noedge}
+    gine_full__nodeperm: {kind: gnn, features: tx_hist_rel, control: nodeperm}
+    gine_full__rewire: {kind: gnn, features: tx_hist_rel, control: rewire}
+  augment:                                              # 임시 비교군(전종문 공식 구현이 저장소에 없음)
+    aug_none: {kind: augment, method: none}
+    aug_weighted: {kind: augment, method: weighted}
+    aug_replicate: {kind: augment, method: replicate}
+    aug_interpolate: {kind: augment, method: interpolate}
+    aug_gan: {kind: augment, method: gan}

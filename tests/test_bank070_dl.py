@@ -1,0 +1,186 @@
+"""은행 시야 딥러닝 실행 스크립트 테스트(합성 데이터, CPU). 성능 확인이 아니다.
+
+- 인과 조건: 미래 거래(날짜 · 상대 · 특성)를 바꿔도 이전 날짜 점수가 같다
+- 재시작: 끝난 실행은 건너뛰고, 설정이 다르면 덮어쓰지 않는다
+- 저장 형식: day 5~7 전체 후보의 (tx_id, score), 평가 라벨 · 평가 지표가 학습 쪽에 없음
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import polars as pl
+import pytest
+import torch
+import yaml
+
+from whiteeye.bank_view import check_scores
+from whiteeye.dl070 import augment as A
+from whiteeye.dl070 import train as T
+from whiteeye.dl070.data import check_no_ids, load_bank070
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load(name):
+    spec = importlib.util.spec_from_file_location(f"{name}_under_test", ROOT / "scripts/bank070" / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+R, E = _load("run_dl"), _load("eval_dl")
+GROUPS = {"basic": ["log_amt", "fmt_code"], "hist": ["src_out_cnt", "dst_in_cnt"], "rel": ["pair_cnt"], "mask": ["dst_snap_seen"],
+          "categorical": {"fmt_code": {"n_known": 3, "unknown_code": -1}}, "note": "합성"}
+
+
+def make_data(d: Path, n_per_day=250, bank="070", future_from=None, day8=False) -> Path:
+    """future_from=k 면 day >= k 거래의 상대 계좌 · 특성 · 라벨을 모두 바꾼다."""
+    d.mkdir(parents=True)
+    rng = np.random.default_rng(0)
+    days = np.repeat(np.arange(9 if day8 else 8), n_per_day)
+    n = len(days)
+    src, dst = rng.integers(0, 12, n), rng.integers(12, 120, n)
+    y = (rng.random(n) < 0.08).astype(np.int8)
+    amt, fmt, hist = rng.normal(size=n) + 2 * y, rng.integers(0, 3, n), rng.poisson(3, (n, 3)).astype(float)
+    if future_from is not None:
+        r2, m = np.random.default_rng(99), days >= future_from
+        k = int(m.sum())
+        dst[m], amt[m], fmt[m] = r2.integers(12, 120, k), r2.normal(5, 3, k), r2.integers(0, 5, k)
+        y[m] = r2.integers(0, 2, k)
+    tid = np.arange(n, dtype=np.uint32)
+    hist[rng.random(n) < 0.1, 0] = np.nan
+    pl.DataFrame({"tx_id": tid, "day": days.astype(np.int16), "log_amt": amt.astype(np.float32), "fmt_code": fmt.astype(np.int16),
+                  "src_out_cnt": hist[:, 0], "dst_in_cnt": hist[:, 1], "pair_cnt": hist[:, 2],
+                  "dst_snap_seen": (hist[:, 1] > 0).astype(np.int8)}).write_parquet(d / "features.parquet")
+    pl.DataFrame({"tx_id": tid, "is_laundering": y}).write_parquet(d / "labels.parquet")
+    pl.DataFrame({"tx_id": tid, "day": days.astype(np.int16), "t": days * 1440, "src": src, "dst": dst}).write_parquet(d / "edges.parquet")
+    (d / "feature_groups.json").write_text(json.dumps(GROUPS, ensure_ascii=False), "utf-8")
+    (d / "manifest.json").write_text(json.dumps({"data_version": f"syn-{bank}", "bank_id": bank}), "utf-8")
+    return d
+
+
+@pytest.fixture(scope="module")
+def data(tmp_path_factory):
+    return make_data(tmp_path_factory.mktemp("d") / "a")
+
+
+SMALL = ["--no-count-check", "--device", "cpu", "--set", "mlp.epochs=2", "mlp.batch_size=256", "gnn.epochs=3", "gnn.hidden=16",
+         "augment.head.epochs=2", "augment.gan.steps=5"]
+
+
+def run(data, out, *extra):
+    return R.main(["--data", str(data), "--out", str(out), *extra, *SMALL])
+
+
+def test_run_resume_format_and_eval(data, tmp_path, capsys):
+    out = tmp_path / "o"
+    assert run(data, out, "--seeds", "42") == 0
+    base = out / "syn-070"
+    cfg = yaml.safe_load((ROOT / "configs/bank070_dl.yaml").read_text("utf-8"))
+    n_runs = sum(len(v) for v in cfg["stages"].values())
+    dirs = [p.parent for p in base.glob("*/*/DONE")]
+    assert len(dirs) == n_runs
+    lab = pl.read_parquet(data / "edges.parquet")
+    for rd in dirs:
+        s = pl.read_parquet(rd / "scores.parquet")
+        assert s.columns == ["tx_id", "score"] and s.schema == {"tx_id": pl.Int64, "score": pl.Float64}
+        assert check_scores(lab.filter(pl.col("day") >= 5)["tx_id"].cast(pl.Int64), s) == []
+        c, m = json.loads((rd / "config.json").read_text("utf-8")), json.loads((rd / "metrics_inner.json").read_text("utf-8"))
+        assert c["status"] == "preliminary" and c["data_version"] == "syn-070" and c["git"]["commit"]
+        assert "gpu_peak_mb" in m and m["sec"] > 0 and not any("eval" in k for k in m)
+        h = json.loads((rd / "history.json").read_text("utf-8"))
+        assert {"train_loss", "inner_ap"} <= set(h[0]) and max(x["inner_ap"] for x in h) == m["inner_ap_0906"]
+        assert (rd / "model.pt").exists()
+    capsys.readouterr()
+    before = {p: p.stat().st_mtime_ns for p in base.glob("*/*/scores.parquet")}
+    (base / "mlp/resmlp_tx_s42/DONE").unlink()                        # 저장 중 끊긴 실행 하나를 흉내
+    assert run(data, out, "--seeds", "42") == 0
+    assert f"새로 1 · 건너뜀 {n_runs - 1} · 실패 0" in capsys.readouterr().out
+    same = [p for p in before if p.parent.name != "resmlp_tx_s42"]
+    assert all(p.stat().st_mtime_ns == before[p] for p in same)
+    E.main(["--data", str(data), "--runs", str(base)])
+    d = pl.read_csv(base / "eval_inner.csv")
+    assert set(d["day"].cast(pl.String)) == {"2022-09-06", "all"} and not (base / "eval_final.csv").exists()
+    E.main(["--data", str(data), "--runs", str(base), "--final", "시험"])
+    assert (base / "eval_final.csv").exists()
+
+
+def test_changed_config_is_not_overwritten(data, tmp_path):
+    out = tmp_path / "o"
+    assert run(data, out, "--only", "resmlp_tx", "--seeds", "42") == 0
+    f = out / "syn-070/mlp/resmlp_tx_s42/scores.parquet"
+    b = f.read_bytes()
+    assert R.main(["--data", str(data), "--out", str(out), "--only", "resmlp_tx", "--seeds", "42", *SMALL[:3], "--set", "mlp.epochs=1"]) == 1
+    assert f.read_bytes() == b
+
+
+def test_seeds_follow_bank(tmp_path):
+    d = make_data(tmp_path / "b", bank="012")
+    assert run(d, tmp_path / "o", "--only", "resmlp_tx") == 0
+    assert len(list((tmp_path / "o/syn-012/mlp").glob("resmlp_tx_s*/DONE"))) == 5
+
+
+@pytest.mark.parametrize("only", ["resmlp_tx_hist_rel", "gine_tx", "gine_full", "gine_tx__rewire", "gine_tx__noedge"])
+def test_future_change_does_not_move_past_scores(tmp_path, only):
+    """day 7 거래를 모두 바꿔도 day 5~6 점수와 학습 결과가 같다."""
+    res = []
+    for i, f in enumerate((None, 7)):
+        d = make_data(tmp_path / f"d{i}", future_from=f)
+        assert run(d, tmp_path / f"o{i}", "--only", only, "--seeds", "42") == 0
+        s = pl.read_parquet(next((tmp_path / f"o{i}").glob(f"*/*/{only}_s42/scores.parquet")))
+        res.append(s.join(pl.read_parquet(d / "edges.parquet").select(pl.col("tx_id").cast(pl.Int64), "day"), on="tx_id"))
+    a, b = (r.filter(pl.col("day") < 7)["score"].to_numpy() for r in res)
+    np.testing.assert_allclose(a, b, rtol=1e-5, atol=1e-5)
+    assert not np.allclose(*(r.filter(pl.col("day") == 7)["score"].to_numpy() for r in res))
+
+
+def test_same_day_edges_not_in_message_graph(data):
+    D = load_bank070(data, check_counts=False)
+    cfg = {"edge_features": "tx"}
+    G, _ = T.build_graph(D, D.y, "tx", cfg, "cpu")
+    for d in range(1, 8):
+        ei, ea = G.snapshot(d)
+        assert ei.shape[1] == int((D.day < d).sum()) and float(ea[:, -1].min()) >= 0.1 - 1e-6
+    N, _ = T.build_graph(D, D.y, "tx", cfg, "cpu", "nomsg")
+    assert N.snapshot(5)[0].shape[1] == 0
+    W, _ = T.build_graph(D, D.y, "tx", cfg, "cpu", "rewire")
+    e, w = G.snapshot(5)[0], W.snapshot(5)[0]
+    assert torch.equal(e[0], w[0]) and torch.equal(e[1].sort().values, w[1].sort().values) and not torch.equal(e[1], w[1])
+
+
+def test_data_rules(tmp_path):
+    D = load_bank070(make_data(tmp_path / "a", day8=True), check_counts=False)
+    assert D.day.max() == 7 and (D.y[D.day >= 6] == -1).all() and (D.y[D.day == 0] == -1).all()
+    M, names = D.matrix("tx_hist_rel")
+    num = names.index("log_amt")
+    tr = np.isin(D.day, (1, 2, 3, 4))
+    assert abs(M[tr, num].mean()) < 1e-3 and abs(M[tr, num].std() - 1) < 1e-3       # 적합 = day 1~4
+    assert "src_out_cnt_isna" in names and not any(n.startswith("fmt_code") and "-1" in n for n in names)
+    for bad in ("src", "dst_account", "tx_id", "from_bank", "node_id", "is_laundering"):
+        with pytest.raises(ValueError):
+            check_no_ids([bad])
+    with pytest.raises(ValueError, match="기록"):
+        load_bank070(tmp_path / "a")
+
+
+def test_permutation_keeps_daily_counts_and_inner_labels():
+    day = np.repeat(np.arange(8), 100)
+    y = (np.random.default_rng(1).random(800) < 0.1).astype(np.int8)
+    p = T.permute_labels(y, day, 42)
+    tr = (day >= 1) & (day <= 4)
+    assert (p[~tr] == y[~tr]).all() and (p[tr] != y[tr]).any()
+    assert all(p[day == d].sum() == y[day == d].sum() for d in range(8))
+
+
+def test_augment_same_count_and_diagnostics():
+    P = torch.randn(20, 8, generator=torch.Generator().manual_seed(0))
+    g = lambda: torch.Generator().manual_seed(1)  # noqa: E731
+    r, i = A.replicate(P, 90, g()), A.interpolate(P, 90, g(), 5)
+    w, _ = A.wgan_gp(P, 90, g(), {"noise": 4, "hidden": 8, "steps": 3, "critic_steps": 1, "lr": 1e-3, "gp": 10.0, "batch": 16}, log=lambda *_: None)
+    assert r.shape == i.shape == w.shape == (90, 8)
+    assert A.diagnostics(P, r)["share_copy_of_real"] == 1.0 and A.diagnostics(P, i)["share_copy_of_real"] < 0.2
