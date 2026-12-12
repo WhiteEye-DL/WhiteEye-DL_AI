@@ -27,7 +27,7 @@ from .data import Bank070, load_bank070
 
 FOLDS = {3: (1, 2), 4: (1, 2, 3), 5: (1, 2, 3, 4)}      # 검증일 → 학습일
 ROLES = ("src_out", "src_in", "dst_in", "dst_out")
-BASE = dict(target="tx", enc="none", head="resmlp", width=128, blocks=3, dropout=0.1, hidden=64, layers=2,
+BASE = dict(target="tx", edge="tx", enc="none", head="resmlp", width=128, blocks=3, dropout=0.1, hidden=64, layers=2,
             cutoff="day", pair=False, count=True, k=32, agg="mean", time="log", fuse="concat", gine_aggr="sum", shuffle_nbr=False,
             opt="adamw", lr=1e-3, wd=1e-5, batch=4096, steps=1500, n_eval=30, tail=0.2, loss="bce", pos_weight=None,
             pos_per_batch=0, clip=None, permute=False, lgbm=None)
@@ -266,7 +266,7 @@ def run_fold(D: Bank070, cfg: dict, val_day: int, seed: int, dev, nbr_cache: dic
         s, st, hist = run_lgbm(D, c, y, tr, va, seed)
         return result(s, st, hist, None)
     Xt = torch.from_numpy(fold_matrix(D, c["target"], trd)).to(dev)
-    xe = torch.from_numpy(fold_matrix(D, "tx", trd)).to(dev) if c["enc"] != "none" else None
+    xe = torch.from_numpy(fold_matrix(D, c["edge"], trd)).to(dev) if c["enc"] != "none" else None
     nb = None
     if c["enc"] == "nbr":
         key = (c["k"], c["cutoff"])

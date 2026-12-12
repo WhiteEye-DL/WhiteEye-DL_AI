@@ -59,3 +59,10 @@ groups:
     o5_small: {preset: common, target: tx_hist_rel, width: 32, blocks: 1}
     o6_drop3: {preset: common, target: tx_hist_rel, dropout: 0.3}
     o7_wd1e2: {preset: common, target: tx_hist_rel, wd: 0.01}
+  official:     # E10: 공식 Multi-GNN 설정값과의 차이(논문 대조에서 나온 항목). r5 · r6 의 기준선은 r0_old, e1 · e2 는 g0_gine · n3_both
+    r5_old_pw6: {preset: old_gnn, target: tx_hist_rel, pos_weight: 6.275}
+    r6_old_lr6e3: {preset: old_gnn, target: tx_hist_rel, lr: 0.006}
+    g2_gine_old: {preset: old_gnn, target: tx_hist_rel, enc: gine}          # 기존 gine_full 을 이 검증 방식으로 다시 잰 값
+    g3_gine_pw6_lr6e3: {preset: old_gnn, target: tx_hist_rel, enc: gine, pos_weight: 6.275, lr: 0.006}
+    e1_gine_hist: {preset: common, target: tx, enc: gine, edge: tx_hist}    # 메시지 간선에 그 거래 시점까지의 이력(직전 간격 · 건수)
+    e2_nbr_hist: {preset: common, target: tx, enc: nbr, pair: true, cutoff: minute, edge: tx_hist}
