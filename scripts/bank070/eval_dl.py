@@ -34,6 +34,8 @@ def main(argv=None):
     ap.add_argument("--ks", type=int, nargs="*", default=[500])
     ap.add_argument("--final", metavar="사유", help="평가일(9/7~8) 채점. 선택을 마친 설정을 적는다(파일에 기록)")
     a = ap.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     man = json.loads((a.data / "manifest.json").read_text("utf-8"))
     ver = man["data_version"]
     if a.runs.name != ver:

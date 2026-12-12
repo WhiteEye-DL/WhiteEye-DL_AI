@@ -220,6 +220,8 @@ def main(argv=None) -> int:
     ap.add_argument("--set", nargs="*", help="값 하나 바꾸기(시험용), 예: mlp.epochs=2")
     ap.add_argument("--no-count-check", action="store_true", help="합성 데이터 시험용: 기록 양성 수 대조 생략")
     a = ap.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     cfg = parse_set(yaml.safe_load(Path(a.config).read_text("utf-8")), a.set)
     unknown = set(a.stages or []) - set(cfg["stages"])
     names = {n for s in cfg["stages"].values() for n in s}

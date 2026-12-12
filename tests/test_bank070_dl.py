@@ -168,6 +168,17 @@ def test_data_rules(tmp_path):
         load_bank070(tmp_path / "a")
 
 
+def test_unknown_entity_type_is_harmless(tmp_path):
+    """accounts.csv 가 없으면 법인 유형이 모두 -1 이다. 상수 열 하나가 될 뿐 학습 입력은 정상이다."""
+    d = make_data(tmp_path / "a")
+    f = pl.read_parquet(d / "features.parquet").with_columns(pl.lit(-1, pl.Int16).alias("src_entity_type"))
+    f.write_parquet(d / "features.parquet")
+    g = {**GROUPS, "basic": [*GROUPS["basic"], "src_entity_type"], "categorical": {**GROUPS["categorical"], "src_entity_type": {}}}
+    (d / "feature_groups.json").write_text(json.dumps(g), "utf-8")
+    M, names = load_bank070(d, check_counts=False).matrix("tx")
+    assert (M[:, names.index("src_entity_type=-1")] == 1).all() and np.isfinite(M).all()
+
+
 def test_permutation_keeps_daily_counts():
     day = np.repeat(np.arange(8), 100)
     y = (np.random.default_rng(1).random(800) < 0.1).astype(np.int8)
