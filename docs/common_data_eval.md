@@ -24,6 +24,8 @@ cp configs/paths.local.example.yaml configs/paths.local.yaml   # 데이터 위�
 | 내 모델 점수 평가 | `python scripts/eval_predictions.py preds.parquet --name D07_xxx_s42` (3절) | `outputs/runs/<버전>/<프로필>/<이름>/` |
 | GPU 노트북 | Colab에서 `notebooks/gpu_00~02` 열기 (5절) | Drive `WhiteEye/outputs/` |
 
+> **적합 범위 변경 뒤 주의**: 지금 공유 중인 `HI-Small-892825fe-bdbf752d`는 환율 · 범주 사전을 옛 범위(9/1~6)로 구한 데이터입니다. 이 데이터로 누수 점검을 돌리면 3번 항목(`3_train_only_statistics`)이 실패로 나옵니다(환율 최대 0.08% 차이, 9/1에만 있는 `Reinvestment`가 사전에 포함). 다시 만들면 `Reinvestment` 코드는 -1, `Wire` 코드는 6 → 5로 바뀌는데 적합 날짜는 `configs/data.yaml`에 없어 `data_version`은 그대로입니다. **재생성할 때는 버전을 구분할 방법을 먼저 정해야 합니다**(기존 점수 · 모델과 섞이지 않게).
+
 `data/`(원본 제외 폴더만)와 `outputs/`는 Git에 올라가지 않습니다. 원본 · 전처리 데이터와 인증 정보는 커밋하지 않습니다.
 
 ## 1. 데이터 준비
