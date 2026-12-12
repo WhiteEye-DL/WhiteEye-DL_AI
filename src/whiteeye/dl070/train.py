@@ -19,13 +19,24 @@ CONTROLS = (None, "nomsg", "noedge", "nodeperm", "rewire")
 
 
 def permute_labels(y, day, seed: int) -> np.ndarray:
-    """통제: 학습일 라벨만 같은 날짜 안에서 섞는다(날짜별 양성 수 유지). day 5 는 그대로."""
+    """통제: day 1~5 라벨을 같은 날짜 안에서 섞는다(날짜별 양성 수 유지).
+    조기 종료 · 선택까지 섞은 라벨로 하므로 '에폭 중 최고 9/6 AP' 의 무작위 분포가 된다(F_redteam CONTROLS G2)."""
     rng = np.random.default_rng(seed)
     out = y.copy()
-    for d in TRAIN_DAYS:
+    for d in (*TRAIN_DAYS, INNER_DAY):
         i = np.flatnonzero(day == d)
         out[i] = y[rng.permutation(i)]
     return out
+
+
+def inject_signal(X, names, y, day, cfg: dict, seed: int = 0) -> np.ndarray:
+    """양성 대조: day 1~5 양성 일부의 특성 1개를 +shift 표준편차 옮긴 복사본(CONTROLS G4). 평가일은 건드리지 않는다.
+    9/6 AP 가 무작위를 뚜렷이 넘지 못하면 학습 코드 결함이다. 이 실행의 평가일 점수는 쓰지 않는다."""
+    X = X.copy()
+    pos = np.flatnonzero((y == 1) & (day >= 1) & (day <= INNER_DAY))
+    pick = pos[np.random.default_rng(seed).random(len(pos)) < cfg["share"]]
+    X[pick, names.index(cfg["feature"])] += cfg["shift"]
+    return X
 
 
 class Best:

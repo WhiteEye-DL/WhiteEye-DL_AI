@@ -43,9 +43,12 @@ def main(argv=None):
     rows = []
     for f in sorted(a.runs.glob("*/*/DONE")):
         rd = f.parent
+        if a.final and "__inject" in rd.name:       # 신호 주입은 day 1~5 에만 넣었으므로 평가일 채점 대상이 아님
+            continue
         name, seed = rd.name.rsplit("_s", 1)
         s = pl.read_parquet(rd / "scores.parquet").join(cand.select("tx_id"), on="tx_id", how="semi")
-        rows += [{"stage": rd.parent.name, "seed": int(seed), **r}
+        uniq = {d: g["score"].n_unique() for (d,), g in s.join(cand.select("tx_id", "day"), on="tx_id").group_by("day")}
+        rows += [{"stage": rd.parent.name, "seed": int(seed), "min_daily_unique_scores": min(uniq.values()), **r}
                  for r in evaluate_bank(cand, s, bank=man["bank_id"], scenario="A", model_id=name, run_id=rd.name, ks=tuple(a.ks), eval_days=tuple(days))]
     if not rows:
         raise SystemExit("끝난 실행이 없음")

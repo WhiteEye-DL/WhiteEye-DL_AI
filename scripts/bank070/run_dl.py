@@ -92,11 +92,14 @@ def is_done(rd: Path, sig: str) -> bool:
 # ---------------------------------------------------------------------------- 실행 종류
 def run_mlp(D: Bank070, spec, cfg, seed, dev, y, ctx):
     X, names = D.matrix(spec["features"])
+    if spec.get("inject"):
+        X = T.inject_signal(X, names, y, D.day, spec["inject"])
     tr, ho, sc = np.isin(D.day, TRAIN_DAYS), D.day == INNER_DAY, np.isin(D.day, T.SCORE_DAYS)
     up = lambda m: torch.from_numpy(X[m]).to(dev)  # noqa: E731
-    m, hist, best = T.fit_dense(up(tr), torch.from_numpy(y[tr].astype(np.float32)).to(dev), up(ho), y[ho], cfg["mlp"], seed,
+    Xtr = up(tr)
+    m, hist, best = T.fit_dense(Xtr, torch.from_numpy(y[tr].astype(np.float32)).to(dev), up(ho), y[ho], cfg["mlp"], seed,
                                 dev, log=say)
-    return m, hist, best, T.predict_dense(m, up(sc)), {"input_columns": names}
+    return m, hist, best, T.predict_dense(m, up(sc)), {"input_columns": names, "train_ap_at_best": T._ap(y[tr], T.predict_dense(m, Xtr))}
 
 
 def run_gnn(D: Bank070, spec, cfg, seed, dev, y, ctx):
@@ -104,9 +107,11 @@ def run_gnn(D: Bank070, spec, cfg, seed, dev, y, ctx):
     G, names = T.build_graph(D, y, spec["features"], cfg["gnn"], dev, spec.get("control"), seed)
     m, hist, best = T.fit_gnn(G, cfg["gnn"], seed, log=say)
     s = predict_days(m, G, T.SCORE_DAYS)[np.isin(D.day, T.SCORE_DAYS)]
+    tr = np.isin(D.day, TRAIN_DAYS)
     return m, hist, best, s, {"input_columns": names, "n_nodes": G.n_nodes,
+                              "train_ap_at_best": T._ap(y[tr], predict_days(m, G, TRAIN_DAYS)[tr]),
                               "message_edges": {d: int(G.snapshot(d)[0].shape[1]) for d in range(1, LAST_DAY + 1)},
-                              "pos_weight": float(((y[np.isin(D.day, TRAIN_DAYS)] == 0).sum()) / (y[np.isin(D.day, TRAIN_DAYS)] == 1).sum())}
+                              "pos_weight": float((y[tr] == 0).sum() / (y[tr] == 1).sum())}
 
 
 def run_augment(D: Bank070, spec, cfg, seed, dev, y, ctx):
@@ -189,7 +194,8 @@ def run_one(D, name, spec, cfg, seed, dev, rd: Path, sig, ctx, cli):
     tmp.mkdir(parents=True)
     save_json({**meta, "info": info}, tmp / "config.json")
     save_json(hist, tmp / "history.json")
-    save_json({"run": name, "seed": seed, "inner_ap_0906": best.ap, "best_epoch": best.epoch, "epochs_run": len(hist),
+    save_json({"run": name, "seed": seed, "inner_ap_0906": best.ap, "best_epoch": best.epoch, "train_ap_at_best": info.get("train_ap_at_best"),
+               "note": "inner_ap_0906 은 에폭 중 최고값이라 무작위 AP 와 바로 비교하지 않는다(순열 실행과 비교)", "epochs_run": len(hist),
                **ydy, "base_rate_inner": ydy["pos_inner"] / ydy["n_inner"], "sec": res["sec"],
                "gpu_peak_mb": res["gpu_peak_mb"], "rss_mb": res["rss_mb"], "device": res["device"],
                "n_params": int(sum(p.numel() for p in model.parameters()))}, tmp / "metrics_inner.json")

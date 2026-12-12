@@ -34,7 +34,7 @@ def _load(name):
 
 
 R, E = _load("run_dl"), _load("eval_dl")
-GROUPS = {"basic": ["log_amt", "fmt_code"], "hist": ["src_out_cnt", "dst_in_cnt"], "rel": ["pair_cnt"], "mask": ["dst_snap_seen"],
+GROUPS = {"basic": ["log_amt_paid_usd", "fmt_code"], "hist": ["src_out_cnt", "dst_in_cnt"], "rel": ["pair_cnt"], "mask": ["dst_snap_seen"],
           "categorical": {"fmt_code": {"n_known": 3, "unknown_code": -1}}, "note": "합성"}
 
 
@@ -54,7 +54,7 @@ def make_data(d: Path, n_per_day=250, bank="070", future_from=None, day8=False) 
         y[m] = r2.integers(0, 2, k)
     tid = np.arange(n, dtype=np.uint32)
     hist[rng.random(n) < 0.1, 0] = np.nan
-    pl.DataFrame({"tx_id": tid, "day": days.astype(np.int16), "log_amt": amt.astype(np.float32), "fmt_code": fmt.astype(np.int16),
+    pl.DataFrame({"tx_id": tid, "day": days.astype(np.int16), "log_amt_paid_usd": amt.astype(np.float32), "fmt_code": fmt.astype(np.int16),
                   "src_out_cnt": hist[:, 0], "dst_in_cnt": hist[:, 1], "pair_cnt": hist[:, 2],
                   "dst_snap_seen": (hist[:, 1] > 0).astype(np.int8)}).write_parquet(d / "features.parquet")
     pl.DataFrame({"tx_id": tid, "is_laundering": y}).write_parquet(d / "labels.parquet")
@@ -157,7 +157,7 @@ def test_data_rules(tmp_path):
     D = load_bank070(make_data(tmp_path / "a", day8=True), check_counts=False)
     assert D.day.max() == 7 and (D.y[D.day >= 6] == -1).all() and (D.y[D.day == 0] == -1).all()
     M, names = D.matrix("tx_hist_rel")
-    num = names.index("log_amt")
+    num = names.index("log_amt_paid_usd")
     tr = np.isin(D.day, (1, 2, 3, 4))
     assert abs(M[tr, num].mean()) < 1e-3 and abs(M[tr, num].std() - 1) < 1e-3       # 적합 = day 1~4
     assert "src_out_cnt_isna" in names and not any(n.startswith("fmt_code") and "-1" in n for n in names)
@@ -168,12 +168,12 @@ def test_data_rules(tmp_path):
         load_bank070(tmp_path / "a")
 
 
-def test_permutation_keeps_daily_counts_and_inner_labels():
+def test_permutation_keeps_daily_counts():
     day = np.repeat(np.arange(8), 100)
     y = (np.random.default_rng(1).random(800) < 0.1).astype(np.int8)
     p = T.permute_labels(y, day, 42)
-    tr = (day >= 1) & (day <= 4)
-    assert (p[~tr] == y[~tr]).all() and (p[tr] != y[tr]).any()
+    m = (day >= 1) & (day <= 5)
+    assert (p[~m] == y[~m]).all() and (p[m] != y[m]).any() and (p[day == 5] != y[day == 5]).any()
     assert all(p[day == d].sum() == y[day == d].sum() for d in range(8))
 
 
@@ -184,3 +184,18 @@ def test_augment_same_count_and_diagnostics():
     w, _ = A.wgan_gp(P, 90, g(), {"noise": 4, "hidden": 8, "steps": 3, "critic_steps": 1, "lr": 1e-3, "gp": 10.0, "batch": 16}, log=lambda *_: None)
     assert r.shape == i.shape == w.shape == (90, 8)
     assert A.diagnostics(P, r)["share_copy_of_real"] == 1.0 and A.diagnostics(P, i)["share_copy_of_real"] < 0.2
+
+
+def test_injected_signal_is_found(tmp_path):
+    """양성 대조: 신호를 넣으면 같은 학습 코드가 9/6 에서 찾는다. 평가일 입력은 그대로."""
+    D = load_bank070(make_data(tmp_path / "a", n_per_day=600), check_counts=False)
+    D.X[:, D.cols.index("log_amt_paid_usd")] = np.random.default_rng(5).normal(size=len(D.day))
+    X, names = D.matrix("tx")
+    Z = T.inject_signal(X, names, D.y, D.day, {"feature": "log_amt_paid_usd", "share": 1.0, "shift": 3.0})
+    assert (Z[D.day >= 6] == X[D.day >= 6]).all() and (Z[D.y == 1] != X[D.y == 1]).any()
+    tr, ho = np.isin(D.day, (1, 2, 3, 4)), D.day == 5
+    cfg = {"arch": "resmlp", "width": 32, "blocks": 1, "dropout": 0.0, "lr": 1e-2, "weight_decay": 0.0, "batch_size": 256,
+           "epochs": 8, "patience": 8, "loss": "bce"}
+    fit = lambda M: T.fit_dense(torch.from_numpy(M[tr]), torch.from_numpy(D.y[tr].astype(np.float32)),  # noqa: E731
+                                torch.from_numpy(M[ho]), D.y[ho], cfg, 0, "cpu", log=lambda *_: None)[2].ap
+    assert fit(Z) > 0.6 > 0.35 > fit(X)

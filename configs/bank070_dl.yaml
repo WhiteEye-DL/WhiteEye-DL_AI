@@ -29,11 +29,15 @@ stages:
     resmlp_tx: {kind: mlp, features: tx}
     resmlp_tx_hist: {kind: mlp, features: tx_hist}
     resmlp_tx_hist_rel: {kind: mlp, features: tx_hist_rel}
-    resmlp_tx_hist_rel__permlabel: {kind: mlp, features: tx_hist_rel, permute_labels: true, seeds: [42]}
+    # 통제(CONTROLS G2): day 1~5 라벨을 날짜 안에서 섞고 조기 종료까지 같은 절차
+    resmlp_tx_hist_rel__permlabel: {kind: mlp, features: tx_hist_rel, permute_labels: true}
+    # 양성 대조(CONTROLS G4): day 1~5 양성 20% 의 금액을 +3 표준편차 이동. 9/6 AP 만 본다(평가일 점수는 쓰지 않음)
+    resmlp_tx_hist_rel__inject:
+      {kind: mlp, features: tx_hist_rel, seeds: [42], inject: {feature: log_amt_paid_usd, share: 0.2, shift: 3.0}}
   gnn:
     gine_tx: {kind: gnn, features: tx}                  # 대상 거래 정보 + 그래프 메시지(이력은 그래프로만)
     gine_full: {kind: gnn, features: tx_hist_rel}       # 대상 거래의 손 특성 전부 + 그래프 메시지
-    gine_full__permlabel: {kind: gnn, features: tx_hist_rel, permute_labels: true, seeds: [42]}
+    gine_full__permlabel: {kind: gnn, features: tx_hist_rel, permute_labels: true}
   control:                                              # gine_tx · gine_full 에서 한 가지만 바꿈
     gine_tx__nomsg: {kind: gnn, features: tx, control: nomsg}                # 메시지 차단(노드 상수 + 대상 특성만)
     gine_tx__noedge: {kind: gnn, features: tx, control: noedge}              # 엣지 특성 제거(연결 구조만)
