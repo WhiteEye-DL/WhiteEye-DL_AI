@@ -22,3 +22,26 @@ groups:
     r2_old_batch: {preset: old_gnn, target: tx_hist_rel, batch: 4096}
     r3_old_head: {preset: old_gnn, target: tx_hist_rel, head: resmlp}
     r4_old_steps: {preset: old_gnn, target: tx_hist_rel, steps: 3000}
+  enc_tx:       # E02~E05: 대상 거래에는 거래 정보만 주고, 과거는 그래프(이웃)로만 본다. 기준선은 ref 의 mlp_tx
+    g0_gine: {preset: common, target: tx, enc: gine}                       # 기존 그래프(전날까지, 2층, 합)를 공용 학습 방식으로
+    g1_gine_mean: {preset: common, target: tx, enc: gine, gine_aggr: mean}
+    n0_nbr: {preset: common, target: tx, enc: nbr}                         # 최근 이웃 32건, 전날까지, 쌍 표시 없음
+    n1_pair: {preset: common, target: tx, enc: nbr, pair: true}            # n0 + '상대가 같은가' 표시
+    n2_minute: {preset: common, target: tx, enc: nbr, cutoff: minute}      # n0 + 같은 날 앞선 거래
+    n3_both: {preset: common, target: tx, enc: nbr, pair: true, cutoff: minute}
+    n3_shuffle: {preset: common, target: tx, enc: nbr, pair: true, cutoff: minute, shuffle_nbr: true}   # 대조: 남의 이웃
+    n3_permute: {preset: common, target: tx, enc: nbr, pair: true, cutoff: minute, permute: true}       # 대조: 라벨 순열
+  enc_design:   # E06: n3_both 에서 한 요소씩
+    n3_sum: {preset: common, target: tx, enc: nbr, pair: true, cutoff: minute, agg: sum}
+    n3_max: {preset: common, target: tx, enc: nbr, pair: true, cutoff: minute, agg: max}
+    n3_attn: {preset: common, target: tx, enc: nbr, pair: true, cutoff: minute, agg: attn}
+    n3_notime: {preset: common, target: tx, enc: nbr, pair: true, cutoff: minute, time: none}
+    n3_sin: {preset: common, target: tx, enc: nbr, pair: true, cutoff: minute, time: sin}
+    n3_nocount: {preset: common, target: tx, enc: nbr, pair: true, cutoff: minute, count: false}
+    n3_k8: {preset: common, target: tx, enc: nbr, pair: true, cutoff: minute, k: 8}
+  enc_full:     # E07: 손으로 만든 특성을 다 준 뒤에도 이웃이 보태는 것이 있나. 기준선은 ref 의 mlp_full
+    f0_gine: {preset: common, target: tx_hist_rel, enc: gine}
+    f1_gine_late: {preset: common, target: tx_hist_rel, enc: gine, fuse: late}
+    f2_nbr: {preset: common, target: tx_hist_rel, enc: nbr, pair: true, cutoff: minute}
+    f3_nbr_late: {preset: common, target: tx_hist_rel, enc: nbr, pair: true, cutoff: minute, fuse: late}
+    f2_shuffle: {preset: common, target: tx_hist_rel, enc: nbr, pair: true, cutoff: minute, shuffle_nbr: true}
