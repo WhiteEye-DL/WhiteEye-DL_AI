@@ -30,7 +30,7 @@ ROLES = ("src_out", "src_in", "dst_in", "dst_out")
 BASE = dict(target="tx", edge="tx", enc="none", head="resmlp", width=128, blocks=3, dropout=0.1, hidden=64, layers=2,
             cutoff="day", pair=False, count=True, k=32, agg="mean", time="log", fuse="concat", gine_aggr="sum", shuffle_nbr=False,
             opt="adamw", lr=1e-3, wd=1e-5, batch=4096, steps=1500, n_eval=30, tail=0.2, loss="bce", pos_weight=None,
-            pos_per_batch=0, clip=None, permute=False, lgbm=None, drop=(), xform="std")
+            pos_per_batch=0, clip=None, permute=False, lgbm=None, drop=(), xform="std", relinj=0)
 
 
 # ---------------------------------------------------------------------------- 데이터
@@ -104,6 +104,10 @@ def neighbors(D: Bank070, k: int, cutoff: str):
 
 
 # ---------------------------------------------------------------------------- 모델
+GRAPH = ("gine", "pna")                  # 전날까지의 전체 그래프를 쓰는 모델
+PNA = {"aggregators": ["mean", "min", "max", "std"], "scalers": ["identity", "amplification", "attenuation"], "towers": 1}
+
+
 class NbrEncoder(nn.Module):
     """이웃 거래 토큰 → 역할별 집계 → 이어 붙이기."""
 
@@ -152,11 +156,16 @@ class NbrEncoder(nn.Module):
 class Lab(nn.Module):
     """[대상 거래 특성, 이웃 표현] → 공용 헤드. enc 와 head 만 바뀐다."""
 
-    def __init__(self, d_t, d_e, c):
+    def __init__(self, d_t, d_e, c, graph=None):
         super().__init__()
         self.c = c
         z = 0
-        if c["enc"] == "gine":
+        if c["enc"] == "pna":                         # 기존 pna_pyg 와 같은 층. graph = (학습 마지막 날의 메시지 간선, 계좌 수)
+            from .pyg_models import build_gnn
+            self.g = build_gnn("pna_pyg", d_e + 1, 1, {"hidden": c["hidden"], "layers": c["layers"], "pna": PNA}, *graph)
+            del self.g.cls
+            z = 2 * c["hidden"]
+        elif c["enc"] == "gine":
             from ..models.snapshot_gnn import EdgeGNN
             self.g = EdgeGNN(d_e + 1, 1, c["hidden"], c["layers"])
             del self.g.cls
@@ -188,7 +197,7 @@ class Feeder:
 
     def __init__(self, D, c, xe, nbrs, dev, seed):
         self.c, self.dev, self.xe = c, dev, xe
-        if c["enc"] == "gine":
+        if c["enc"] in GRAPH:
             n = len(D.day)
             nodes, inv = np.unique(np.concatenate([D.src, D.dst]), return_inverse=True)
             self.n_nodes, self.day = len(nodes), D.day
@@ -216,7 +225,7 @@ class Feeder:
     def z(self, model, idx, xt, day=None):
         if self.c["enc"] == "none":
             return None
-        if self.c["enc"] == "gine":
+        if self.c["enc"] in GRAPH:
             ei, ea = self.graph(day)
             h = model.g.embed(self.x0, ei, ea)
             return torch.cat([h[self.s[idx]], h[self.d[idx]]], 1)
@@ -232,7 +241,7 @@ class Feeder:
 # ---------------------------------------------------------------------------- 학습
 def _batches(tr, y, day, c, gen):
     """갱신마다 대상 거래 번호 하나. GINE 은 하루 단위 그래프라 한 배치를 같은 날에서 뽑는다."""
-    by = {d: tr[day[tr] == d] for d in np.unique(day[tr])} if c["enc"] == "gine" else {None: tr}
+    by = {d: tr[day[tr] == d] for d in np.unique(day[tr])} if c["enc"] in GRAPH else {None: tr}
     while True:
         plan = []
         for d, ix in by.items():
@@ -273,6 +282,10 @@ def run_fold(D: Bank070, cfg: dict, val_day: int, seed: int, dev, nbr_cache: dic
         for d in (*trd, val_day):
             i = np.flatnonzero(D.day == d)
             y[i] = y[rng.permutation(i)]
+    mark = None
+    if c["relinj"]:                       # 시험 과제: 실제 라벨을 버리고, 이웃 거래의 표식으로만 풀리는 라벨을 쓴다(날짜별 양성 수 × relinj)
+        from .train import relational_task
+        y, mark, _ = relational_task(D, {"pos_multiple": c["relinj"]}, seed)
     tr, va = np.flatnonzero(np.isin(D.day, trd)), np.flatnonzero(D.day == val_day)
 
     def result(s, st, hist, n_params):
@@ -287,6 +300,8 @@ def run_fold(D: Bank070, cfg: dict, val_day: int, seed: int, dev, nbr_cache: dic
         return result(s, st, hist, None)
     Xt = torch.from_numpy(fold_matrix(D, c["target"], trd, c["drop"], c["xform"])).to(dev)
     xe = torch.from_numpy(fold_matrix(D, c["edge"], trd, c["drop"], c["xform"])).to(dev) if c["enc"] != "none" else None
+    if mark is not None and xe is not None:      # 표식은 이웃 거래 특성에만 있고 대상 거래 입력에는 없다
+        xe = torch.cat([xe, torch.from_numpy(mark)[:, None].to(dev)], 1)
     nb = None
     if c["enc"] == "nbr":
         key = (c["k"], c["cutoff"])
@@ -298,7 +313,7 @@ def run_fold(D: Bank070, cfg: dict, val_day: int, seed: int, dev, nbr_cache: dic
     torch.manual_seed(seed)
     if torch.device(dev).type == "cuda":
         torch.cuda.manual_seed_all(seed)
-    model = Lab(Xt.shape[1], 0 if xe is None else xe.shape[1], c).to(dev)
+    model = Lab(Xt.shape[1], 0 if xe is None else xe.shape[1], c, (F.graph(max(trd))[0], F.n_nodes) if c["enc"] == "pna" else None).to(dev)
     opt = {"adam": torch.optim.Adam, "adamw": torch.optim.AdamW}[c["opt"]](
         model.parameters(), lr=c["lr"], **({"weight_decay": c["wd"]} if c["opt"] == "adamw" else {}))
     npos = int(y[tr].sum())
@@ -314,7 +329,7 @@ def run_fold(D: Bank070, cfg: dict, val_day: int, seed: int, dev, nbr_cache: dic
         out = np.empty(len(ix))
         for d in np.unique(D.day[ix]):
             w = np.flatnonzero(D.day[ix] == d)
-            if c["enc"] == "gine":
+            if c["enc"] in GRAPH:
                 i = torch.from_numpy(ix[w]).to(dev)
                 out[w] = model(Xt[i], F.z(model, i, Xt[i], int(d))).double().cpu().numpy()
             else:

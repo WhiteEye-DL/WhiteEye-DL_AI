@@ -37,7 +37,7 @@ def jobs_of(cfg, a):
             yield g, n, {**cfg.get("defaults", {}), **base, **sp}
 
 
-LATER = ("edge", "drop", "xform")        # 실험 도중에 추가한 설정. 기본값이면 이 설정이 없던 때의 지문도 같은 실행으로 본다
+LATER = ("edge", "drop", "xform", "relinj")        # 실험 도중에 추가한 설정. 기본값이면 이 설정이 없던 때의 지문도 같은 실행으로 본다
 
 
 def signatures(c, seed, day, data_version):

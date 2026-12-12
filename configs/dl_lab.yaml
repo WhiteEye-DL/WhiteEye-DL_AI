@@ -95,3 +95,14 @@ groups:
     w3_sin: {preset: common, target: tx, drop: [weekday], enc: nbr, pair: true, cutoff: minute, time: sin}
     w3_nocount: {preset: common, target: tx, drop: [weekday], enc: nbr, pair: true, cutoff: minute, count: false}
     w3_k8: {preset: common, target: tx, drop: [weekday], enc: nbr, pair: true, cutoff: minute, k: 8}
+  sens:         # E14b: 실제 양성 수(1배)의 주입 신호를 새 학습 방식으로도 찾는가. 라벨은 주입한 것이며 실제 성능이 아니다
+    s1_mlp: {preset: common, target: tx, drop: [weekday], relinj: 1}
+    s1_gine: {preset: common, target: tx, drop: [weekday], enc: gine, relinj: 1}
+    s1_pna: {preset: common, target: tx, drop: [weekday], enc: pna, relinj: 1}
+    s1_nbr: {preset: common, target: tx, drop: [weekday], enc: nbr, relinj: 1}
+    s1_nbr_max: {preset: common, target: tx, drop: [weekday], enc: nbr, agg: max, relinj: 1}
+    s1_gine_old: {preset: old_gnn, target: tx, drop: [weekday], enc: gine, relinj: 1}
+  pna:          # E16: 양성 수가 적어도 관계 신호를 찾는 PNA 를 실제 라벨에 쓴다
+    p0_pna: {preset: common, target: tx, drop: [weekday], enc: pna}
+    p1_pna_full: {preset: common, target: tx_hist_rel, enc: pna}
+    p2_pna_full_late: {preset: common, target: tx_hist_rel, enc: pna, fuse: late}

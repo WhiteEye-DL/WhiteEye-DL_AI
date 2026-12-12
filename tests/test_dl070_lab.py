@@ -55,7 +55,7 @@ def test_pair_flag_solves_pair_task_and_absence_does_not(monkeypatch):
     assert ap(enc="nbr", pair=True, agg="max", count=False, shuffle_nbr=True) < base + 0.12
 
 
-@pytest.mark.parametrize("cfg", [dict(), dict(enc="gine"), dict(enc="gine", gine_aggr="mean", fuse="late"), dict(enc="nbr", agg="attn", time="sin"),
+@pytest.mark.parametrize("cfg", [dict(), dict(enc="gine"), dict(enc="pna"), dict(enc="gine", gine_aggr="mean", fuse="late"), dict(enc="nbr", agg="attn", time="sin"),
                                  dict(enc="nbr", agg="sum", cutoff="minute"), dict(head="gnn", opt="adam", batch=None, pos_weight="ratio"),
                                  dict(loss="focal", pos_per_batch=8, clip=1.0), dict(permute=True),
                                  dict(lgbm=dict(n_estimators=3, min_child_samples=5))])
@@ -142,3 +142,14 @@ def test_random_position_test_is_calibrated_and_finds_signal():
     obs, null = m.test(R, y, 500, rng)                      # 이름 순서: 신호, 잡음
     assert (null[0] >= obs[0]).mean() < .01 and (null[1] >= obs[1]).mean() > .01
     assert abs(null.mean() - .04) < .02                     # 무작위 AP 는 기본율 근처
+
+
+def test_injected_signal_needs_neighbors(monkeypatch):
+    """표식은 이웃 거래에만 있으므로 이웃을 보는 모델만 풀 수 있다."""
+    D = Toy(8000, 800)
+    D.y = (np.random.default_rng(3).random(len(D.t)) < .08).astype(np.int8)
+    ap = {k: _run(monkeypatch, dict(relinj=1, steps=400, **c), D)[0]["ap"]
+          for k, c in dict(none=dict(), gine=dict(enc="gine"), pna=dict(enc="pna"), nbr=dict(enc="nbr", agg="max")).items()}
+    base = D.y[D.day == 5].mean()
+    assert ap["none"] < base + .08 and min(ap["pna"], ap["nbr"]) > .9, ap
+    assert base + .15 < ap["gine"] < .9, ap          # 합 집계 GINE 은 전달은 되지만 같은 갱신 횟수에서 훨씬 덜 찾는다
