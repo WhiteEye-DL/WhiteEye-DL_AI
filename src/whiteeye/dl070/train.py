@@ -1,6 +1,6 @@
 """학습 루프 — 전체 데이터를 장치 텐서로 올려 배치 슬라이싱. 조기 종료 · 최고 상태 선택은 day 5 AP 만 본다.
 
-모델은 저장소 기존 것만 쓴다: baselines.models.build_mlp, models.snapshot_gnn.EdgeGNN.
+모델: baselines.models.build_mlp, models.snapshot_gnn.EdgeGNN, 그리고 EdgeGNN 의 층만 바꾼 pyg_models(gat_pyg · pna_pyg).
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from ..evaluate import ap_auc
 from .data import INNER_DAY, TRAIN_DAYS, Bank070
 
 SCORE_DAYS = (5, 6, 7)
-CONTROLS = (None, "nomsg", "noedge", "nodeperm", "rewire")
+CONTROLS = (None, "nomsg", "noedge", "nodeperm", "nodeperm_daily", "rewire")
 
 
 def permute_labels(y, day, seed: int) -> np.ndarray:
@@ -104,7 +104,39 @@ def fit_dense(Xtr, ytr, Xin, yin, cfg: dict, seed: int, dev, pos_weight=None, lo
 
 
 # ---------------------------------------------------------------------------- GNN (torch_geometric 은 이때만 필요)
-def build_graph(D: Bank070, y, features: str, cfg: dict, device, control=None, seed: int = 42):
+def relational_task(D: Bank070, cfg: dict, seed: int = 0) -> tuple[np.ndarray, np.ndarray, dict]:
+    """관계형 양성 대조(CONTROLS G4): 메시지 전달이 되어야만 풀리는 과제. 실제 라벨은 쓰지 않는다(날짜별 양성 수만 맞춤).
+
+    - 거래마다 표식 열을 만들고 일부 과거 거래에만 1 을 준다. 표식은 메시지 간선에만 넣고 대상 거래 입력에는 없다.
+    - 라벨(day 1~5): 수취 계좌가 **바로 전날** 표식 거래를 받았으면 1. 표식은 날마다 새로 뽑으므로 계좌를 외워서는 맞힐 수 없다
+      (한 번 표식이 붙으면 계속 양성인 라벨은 간선을 섞어도 계좌 외우기로 풀려서 쓰지 않는다 — 시험에서 확인).
+    - 날짜별 양성이 실제 양성 수 × pos_multiple 이 될 때까지 표식을 늘린다.
+    반환: (라벨, 표식 열, 요약)
+    """
+    rng = np.random.default_rng(3000 + seed)
+    _, di = np.unique(D.dst, return_inverse=True)
+    mark = np.zeros(len(D.day), np.float32)
+    y = np.full(len(D.day), -1, np.int8)
+    pos = {}
+    for d in (*TRAIN_DAYS, INNER_DAY):
+        today = np.flatnonzero(D.day == d)
+        n_in = np.bincount(di[today], minlength=di.max() + 1)
+        want, got, chosen = int((D.y[today] == 1).sum() * cfg["pos_multiple"]), 0, set()
+        for i in rng.permutation(np.flatnonzero(D.day == d - 1)):
+            k = int(n_in[di[i]])
+            if got >= want:
+                break
+            if di[i] in chosen or not 0 < k <= max(1, want - got):      # 오늘 받지 않거나 남은 양성보다 많이 받는 계좌는 건너뜀
+                continue
+            mark[i] = 1
+            chosen.add(di[i])
+            got += k
+        y[today] = np.isin(di[today], list(chosen)).astype(np.int8)
+        pos[int(d)] = got
+    return y, mark, {"n_marked_edges": int(mark.sum()), "pos_by_day": pos}
+
+
+def build_graph(D: Bank070, y, features: str, cfg: dict, device, control=None, seed: int = 42, edge_extra=None):
     """SnapshotData(날짜 d 대상 ← d 이전 날짜 거래만) + 통제 조건 + 날짜별 그래프 보관."""
     from ..models.snapshot_train import SnapshotData
 
@@ -138,20 +170,30 @@ def build_graph(D: Bank070, y, features: str, cfg: dict, device, control=None, s
                     ea[:, -1] = torch.from_numpy((d - self.day[m]).astype(np.float32)).to(self.dev) / 10.0
                     if control == "noedge":
                         ea = torch.zeros_like(ea)
-                    self._g[d] = (torch.stack([self.m_src[ix], self.m_dst[ix]]), ea)
+                    s, t = self.m_src[ix], self.m_dst[ix]
+                    if control == "nodeperm_daily":          # 날마다 다른 자리로 바꿔 '늘 같은 엉뚱한 이력'을 계좌 이름표로 외우지 못하게 한다
+                        p = torch.from_numpy(np.random.default_rng([1000 + seed, d]).permutation(self.n_nodes)).to(self.dev)
+                        s, t = p[s], p[t]
+                    self._g[d] = (torch.stack([s, t]), ea)
             return self._g[d]
 
     xt, names = D.matrix(features)
     xe, _ = D.matrix(cfg["edge_features"])
+    if edge_extra is not None:          # 메시지 간선에만 붙는 열(관계형 양성 대조)
+        xe = np.concatenate([xe, edge_extra[:, None]], 1)
     return Graph070(xt, xe), names
 
 
-def fit_gnn(G, cfg: dict, seed: int, log=print):
+def new_gnn(kind: str, G, cfg: dict):
+    from .pyg_models import build_gnn
+    return build_gnn(kind, G.xe.shape[1], G.xt.shape[1], cfg, G.snapshot(max(TRAIN_DAYS))[0], G.n_nodes).to(G.dev)
+
+
+def fit_gnn(G, cfg: dict, seed: int, log=print, kind: str = "gine"):
     """models.snapshot_train.train_snapshot_gnn 과 같은 절차(하루 = 전체 배치 1회, Adam)에 조기 종료와 손실 기록을 더했다."""
-    from ..models.snapshot_gnn import EdgeGNN
     from ..models.snapshot_train import predict_days
     _seed(seed, G.dev)
-    model = EdgeGNN(G.xe.shape[1], G.xt.shape[1], cfg["hidden"], cfg["layers"]).to(G.dev)
+    model = new_gnn(kind, G, cfg)
     opt = torch.optim.Adam(model.parameters(), lr=cfg["lr"])
     tr, ho = G.split == "train", G.split == "val"
     pw = float((tr.sum() - G.y_np[tr].sum()) / max(G.y_np[tr].sum(), 1))

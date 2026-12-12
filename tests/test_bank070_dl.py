@@ -38,13 +38,13 @@ GROUPS = {"basic": ["log_amt_paid_usd", "fmt_code"], "hist": ["src_out_cnt", "ds
           "categorical": {"fmt_code": {"n_known": 3, "unknown_code": -1}}, "note": "합성"}
 
 
-def make_data(d: Path, n_per_day=250, bank="070", future_from=None, day8=False) -> Path:
+def make_data(d: Path, n_per_day=250, bank="070", future_from=None, day8=False, n_acc=120) -> Path:
     """future_from=k 면 day >= k 거래의 상대 계좌 · 특성 · 라벨을 모두 바꾼다."""
     d.mkdir(parents=True)
     rng = np.random.default_rng(0)
     days = np.repeat(np.arange(9 if day8 else 8), n_per_day)
     n = len(days)
-    src, dst = rng.integers(0, 12, n), rng.integers(12, 120, n)
+    src, dst = rng.integers(0, 12, n), rng.integers(12, n_acc, n)
     y = (rng.random(n) < 0.08).astype(np.int8)
     amt, fmt, hist = rng.normal(size=n) + 2 * y, rng.integers(0, 3, n), rng.poisson(3, (n, 3)).astype(float)
     if future_from is not None:
@@ -74,10 +74,11 @@ SMALL = ["--no-count-check", "--device", "cpu", "--set", "mlp.epochs=2", "mlp.ba
 
 
 def run(data, out, *extra):
-    return R.main(["--data", str(data), "--out", str(out), *extra, *SMALL])
+    return R.main(["--data", *([str(d) for d in data] if isinstance(data, list) else [str(data)]), "--out", str(out), *extra, *SMALL])
 
 
-def test_run_resume_format_and_eval(data, tmp_path, capsys):
+def test_run_resume_format_and_eval(tmp_path, capsys):
+    data = make_data(tmp_path / "a", n_per_day=120)
     out = tmp_path / "o"
     assert run(data, out, "--seeds", "42") == 0
     base = out / "syn-070"
@@ -103,11 +104,21 @@ def test_run_resume_format_and_eval(data, tmp_path, capsys):
     assert f"새로 1 · 건너뜀 {n_runs - 1} · 실패 0" in capsys.readouterr().out
     same = [p for p in before if p.parent.name != "resmlp_tx_s42"]
     assert all(p.stat().st_mtime_ns == before[p] for p in same)
-    E.main(["--data", str(data), "--runs", str(base)])
-    d = pl.read_csv(base / "eval_inner.csv")
-    assert set(d["day"].cast(pl.String)) == {"2022-09-06", "all"} and not (base / "eval_final.csv").exists()
-    E.main(["--data", str(data), "--runs", str(base), "--final", "시험"])
-    assert (base / "eval_final.csv").exists()
+    E.main(["--data", str(data), "--out", str(out)])
+    d = pl.read_csv(base / "results_inner.csv")
+    assert d.height == n_runs and set(d["day"]) == {"2022-09-06"} and not (base / "results_final.csv").exists()
+    assert {"run", "seed", "ap", "random_ap", "perm_ap", "tp_50", "tp_100", "tp_200", "tp_500", "train_ap", "best_epoch", "sec",
+            "gpu_peak_mb"} <= set(d.columns)
+    g = d.filter(pl.col("run") == "pna_pyg_full__rewire").row(0, named=True)
+    pr = d.filter(pl.col("run") == "pna_pyg_full__permlabel").row(0, named=True)
+    assert g["perm_ref"] == "pna_pyg_full__permlabel" and g["perm_ap"] == pytest.approx(pr["ap"]) and pr["label"] == "permuted"
+    assert d.filter(pl.col("run").str.contains("__relinj"))["perm_ap"].null_count() == 12
+    E.main(["--data", str(data), "--out", str(out), "--final", "시험"])
+    f = pl.read_csv(base / "results_final.csv")
+    assert f.columns == d.columns and set(f["day"]) == {"2022-09-07", "2022-09-08", "all"}
+    assert not f["run"].str.contains("inj").any() and set(f["label"]) == {"real"}
+    x = f.filter((pl.col("run") == "gine_full"))
+    assert x.filter(pl.col("day") == "all")["tp_50"][0] == x.filter(pl.col("day") != "all")["tp_50"].sum()
 
 
 def test_changed_config_is_not_overwritten(data, tmp_path):
@@ -119,13 +130,14 @@ def test_changed_config_is_not_overwritten(data, tmp_path):
     assert f.read_bytes() == b
 
 
-def test_seeds_follow_bank(tmp_path):
+def test_seeds_follow_bank_and_two_banks_in_one_call(data, tmp_path):
     d = make_data(tmp_path / "b", bank="012")
-    assert run(d, tmp_path / "o", "--only", "resmlp_tx") == 0
+    assert run([data, d], tmp_path / "o", "--only", "resmlp_tx") == 0
+    assert len(list((tmp_path / "o/syn-070/mlp").glob("resmlp_tx_s*/DONE"))) == 3
     assert len(list((tmp_path / "o/syn-012/mlp").glob("resmlp_tx_s*/DONE"))) == 5
 
 
-@pytest.mark.parametrize("only", ["resmlp_tx_hist_rel", "gine_tx", "gine_full", "gine_tx__rewire", "gine_tx__noedge"])
+@pytest.mark.parametrize("only", ["resmlp_tx_hist_rel", "gine_full", "gat_pyg_tx", "pna_pyg_full", "pna_pyg_full__rewire", "gine_full__noedge", "gine_tx__nodeperm_daily"])
 def test_future_change_does_not_move_past_scores(tmp_path, only):
     """day 7 거래를 모두 바꿔도 day 5~6 점수와 학습 결과가 같다."""
     res = []
@@ -210,3 +222,58 @@ def test_injected_signal_is_found(tmp_path):
     fit = lambda M: T.fit_dense(torch.from_numpy(M[tr]), torch.from_numpy(D.y[tr].astype(np.float32)),  # noqa: E731
                                 torch.from_numpy(M[ho]), D.y[ho], cfg, 0, "cpu", log=lambda *_: None)[2].ap
     assert fit(Z) > 0.6 > 0.35 > fit(X)
+
+
+@pytest.mark.parametrize("kind", ["gine", "gat_pyg", "pna_pyg"])
+def test_relational_task_needs_messages(tmp_path, kind):
+    """관계형 양성 대조: 메시지가 있으면 풀리고, 차단 · 간선 섞기에서는 무작위 근처다. 표식은 대상 입력에 없다."""
+    D = load_bank070(make_data(tmp_path / "a", n_per_day=800, n_acc=400), check_counts=False)
+    y, mark, info = T.relational_task(D, {"pos_multiple": 1}, 0)
+    for d in (1, 5):                                        # 라벨 = 바로 전날 표식 거래를 받은 수취 계좌(정의대로 다시 계산)
+        seen = set(D.dst[(D.day == d - 1) & (mark > 0)])
+        assert (y[D.day == d] == np.isin(D.dst[D.day == d], list(seen))).all()
+    assert (y[D.day >= 6] == -1).all() and mark[D.day >= 5].sum() == 0
+    cfg = {"hidden": 32, "layers": 2, "lr": 1e-2, "epochs": 80, "patience": 80, "loss": "weighted_bce", "edge_features": "tx",
+           "gat": {"heads": 4}, "pna": {"aggregators": ["mean", "min", "max", "std"], "scalers": ["identity", "amplification", "attenuation"], "towers": 1}}
+    ap = {}
+    for c in (None, "nomsg", "rewire"):
+        G, names = T.build_graph(D, y, "tx", cfg, "cpu", c, 0, edge_extra=mark)
+        assert G.xt.shape[1] == len(names) == G.xe.shape[1] - 2       # 엣지 쪽에만 표식 · 경과일 두 열
+        ap[c] = T.fit_gnn(G, cfg, 0, log=lambda *_: None, kind=kind)[2].ap
+    base = (y[D.day == 5] == 1).mean()
+    print(kind, ap, base)
+    assert ap[None] > 0.7 and max(ap["nomsg"], ap["rewire"]) < 0.3, (ap, base)
+
+
+def test_pna_degree_ignores_unseen_nodes():
+    from whiteeye.dl070.pyg_models import degree_hist
+    ix = torch.tensor([0, 0, 1])
+    assert torch.equal(degree_hist(ix, 3), degree_hist(ix, 50)) and degree_hist(ix, 3)[0] == 0
+
+
+def test_signatures_of_finished_runs_unchanged():
+    """MLP 34개 · GINE 24개가 Drive 에 이미 있다(20cd629 로 실행). 서명이 바뀌면 다시 돌거나 멈추므로 고정한다."""
+    cfg = yaml.safe_load((ROOT / "configs/bank070_dl.yaml").read_text("utf-8"))
+    sp = cfg["stages"]["mlp"]["resmlp_tx_hist_rel"]
+    a = R.signature(cfg, sp, 42, "v")
+    cfg["gnn"]["hidden"], cfg["augment"]["knn"] = 1, 1
+    assert R.signature(cfg, sp, 42, "v") == a == "0e8cc1ef647e"
+    g = {n: R.signature(yaml.safe_load((ROOT / "configs/bank070_dl.yaml").read_text("utf-8")), cfg["stages"]["gnn"][n], 42, "v")
+         for n in ("gine_tx", "gine_full", "gine_full__permlabel")}
+    assert g == {"gine_tx": "720478071c30", "gine_full": "534ff6a4b17b", "gine_full__permlabel": "d9a1045a613e"}
+
+
+def test_node_permutation_controls(data):
+    """nodeperm 은 모든 날 같은 순열, nodeperm_daily 는 날마다 다른 순열. 대상 거래의 계좌 번호와 엣지 특성은 그대로."""
+    D = load_bank070(data, check_counts=False)
+    G, F, N = (T.build_graph(D, D.y, "tx", {"edge_features": "tx"}, "cpu", c)[0] for c in (None, "nodeperm", "nodeperm_daily"))
+    for H, same in ((F, True), (N, False)):
+        m = []
+        for d in (4, 6):
+            (a, ea), (b, eb) = G.snapshot(d), H.snapshot(d)
+            assert torch.equal(ea, eb) and not torch.equal(a, b)
+            mp = {}
+            assert all(mp.setdefault(int(x), int(y)) == int(y) for x, y in zip(a.flatten(), b.flatten()))      # 순열(일대일)
+            m.append(mp)
+        assert (all(m[1][k] == v for k, v in m[0].items())) is same
+        assert torch.equal(H.src, G.src) and torch.equal(H.xt, G.xt)

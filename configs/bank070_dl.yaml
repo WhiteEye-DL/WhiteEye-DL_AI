@@ -9,19 +9,32 @@ seeds: {"070": [42, 43, 44], "012": [42, 43, 44, 45, 46]}
 mlp: {arch: resmlp, width: 128, blocks: 3, dropout: 0.1, lr: 0.001, weight_decay: 0.00001, batch_size: 4096,
       epochs: 60, patience: 10, loss: bce}
 
-# 저장소의 snapshot_gnn.EdgeGNN(GINE 정 · 역방향 2층). 하루 = 전체 배치 1회, epoch 당 갱신 4번(day 1~4)
-# 메시지 그래프 = 대상 날짜보다 앞선 날짜의 070 관여 거래만. 엣지 특성은 거래 정보(tx 묶음)와 경과일.
-gnn: {hidden: 64, layers: 2, lr: 0.001, epochs: 200, patience: 30, loss: weighted_bce, edge_features: tx}
+# 그래프 3종은 합성곱 층이 다르고(gat_pyg 는 노드 초기값도) 은닉 크기 · 층 수 · 분류 헤드 · 학습 조건이 같다. 하루 = 전체 배치 1회, epoch 당 갱신 4번(day 1~4)
+#   gine    = 저장소의 snapshot_gnn.EdgeGNN(GINE 정 · 역방향 2층)
+#   gat_pyg = 같은 틀에 PyG GATv2Conv. GATv2 는 엣지 특성을 메시지 값에 넣지 않으므로 노드 초기값에 과거 엣지 인코딩 평균을 더함
+#   pna_pyg = 같은 틀에 PyG PNAConv (명세 E3 모델군의 임시 재현)
+# 메시지 그래프 = 대상 날짜보다 앞선 날짜의 그 은행 관여 거래만(이웃 표본 추출 없음). 엣지 특성은 거래 정보(tx 묶음)와 경과일.
+gnn:
+  hidden: 64
+  layers: 2
+  lr: 0.001
+  epochs: 200
+  patience: 30
+  loss: weighted_bce
+  edge_features: tx
+  gat: {heads: 4}
+  pna: {aggregators: [mean, min, max, std], scalers: [identity, amplification, attenuation], towers: 1}
+  note: "gat_pyg · pna_pyg 는 PyG 기본 층으로 만든 임시 재현이며 전종문의 GAT · MEGA-PNA-lite 가 아님"
 
-# 증강 비교: 고정 인코더의 64차원 거래 임베딩(분류기 첫 선형층 출력) 위에 같은 헤드를 새로 학습
-# aug_mult 9 = 학습 양성 1건당 9건 추가(070: 228 → +2,052, 012: 48 → +432). 가중 손실은 같은 양만큼 양성 가중치 10
+# 증강 비교: 고정 인코더(같은 시드의 gine_full)의 64차원 거래 임베딩(분류기 첫 선형층 출력) 위에 같은 헤드를 새로 학습
+# mult = 학습 양성 1건당 추가 수량. 3배와 9배 두 수준. 가중 손실은 같은 양만큼의 양성 가중치(4 · 10)
 augment:
   encoder: gine_full
-  aug_mult: 9
   knn: 5
   head: {arch: mlp, hidden: [64], dropout: 0.1, lr: 0.001, weight_decay: 0.00001, batch_size: 4096,
          epochs: 60, patience: 10, loss: bce}
   gan: {kind: wgan_gp, noise: 32, hidden: 64, steps: 2000, critic_steps: 5, lr: 0.0002, gp: 10.0, batch: 128}
+  note: "임시 비교군. 전종문의 공식 증강 구현이 저장소에 없어 최소 구현"
 
 # 단계별 실행 목록(위에서 아래로 = 우선순위). seeds 를 적으면 그 실행만 다른 시드 사용
 stages:
@@ -35,21 +48,74 @@ stages:
     resmlp_tx_hist_rel__inject:
       {kind: mlp, features: tx_hist_rel, seeds: [42], inject: {feature: log_amt_paid_usd, share: 0.2, shift: 3.0}}
   gnn:
-    gine_tx: {kind: gnn, features: tx}                  # 대상 거래 정보 + 그래프 메시지(이력은 그래프로만)
-    gine_full: {kind: gnn, features: tx_hist_rel}       # 대상 거래의 손 특성 전부 + 그래프 메시지
-    gine_full__permlabel: {kind: gnn, features: tx_hist_rel, permute_labels: true}
-  control:                                              # gine_tx · gine_full 에서 한 가지만 바꿈
-    gine_tx__nomsg: {kind: gnn, features: tx, control: nomsg}                # 메시지 차단(노드 상수 + 대상 특성만)
-    gine_tx__noedge: {kind: gnn, features: tx, control: noedge}              # 엣지 특성 제거(연결 구조만)
-    gine_tx__nodeperm: {kind: gnn, features: tx, control: nodeperm}          # 그래프는 그대로, 계좌 자리만 무작위
-    gine_tx__rewire: {kind: gnn, features: tx, control: rewire}              # 같은 날 안에서 수취 계좌를 섞음(차수 보존)
-    gine_full__nomsg: {kind: gnn, features: tx_hist_rel, control: nomsg}
-    gine_full__noedge: {kind: gnn, features: tx_hist_rel, control: noedge}
-    gine_full__nodeperm: {kind: gnn, features: tx_hist_rel, control: nodeperm}
-    gine_full__rewire: {kind: gnn, features: tx_hist_rel, control: rewire}
-  augment:                                              # 임시 비교군(전종문 공식 구현이 저장소에 없음)
+    gine_full: {kind: gnn, model: gine, features: tx_hist_rel}
+    gat_pyg_full: {kind: gnn, model: gat_pyg, features: tx_hist_rel}
+    pna_pyg_full: {kind: gnn, model: pna_pyg, features: tx_hist_rel}
+    # 대상 거래에는 거래 정보만 주고 이력은 그래프로만 본다
+    gine_tx: {kind: gnn, model: gine, features: tx}
+    gat_pyg_tx: {kind: gnn, model: gat_pyg, features: tx}
+    pna_pyg_tx: {kind: gnn, model: pna_pyg, features: tx}
+    # 라벨 순열(day 1~5 를 날짜 안에서 섞음, 조기 종료까지 같은 절차)
+    gine_full__permlabel: {kind: gnn, model: gine, features: tx_hist_rel, permute_labels: true}
+    gat_pyg_full__permlabel: {kind: gnn, model: gat_pyg, features: tx_hist_rel, permute_labels: true}
+    pna_pyg_full__permlabel: {kind: gnn, model: pna_pyg, features: tx_hist_rel, permute_labels: true}
+
+  relinj:   # 관계형 양성 대조: 수취 계좌가 바로 전날 "표식 거래"를 받았으면 양성. 표식은 메시지 간선에만 있다
+            # 메시지가 통하면 풀리고, 메시지 차단 · 간선 섞기에서는 무작위여야 한다. 실제 라벨 결과가 아니다(평가일 채점 제외)
+    gine_tx__relinj5: {kind: gnn, model: gine, features: tx, relational_task: {pos_multiple: 5}, seeds: [42]}
+    gat_pyg_tx__relinj5: {kind: gnn, model: gat_pyg, features: tx, relational_task: {pos_multiple: 5}, seeds: [42]}
+    pna_pyg_tx__relinj5: {kind: gnn, model: pna_pyg, features: tx, relational_task: {pos_multiple: 5}, seeds: [42]}
+    gine_tx__relinj5_nomsg: {kind: gnn, model: gine, features: tx, control: nomsg, relational_task: {pos_multiple: 5}, seeds: [42]}
+    gat_pyg_tx__relinj5_nomsg: {kind: gnn, model: gat_pyg, features: tx, control: nomsg, relational_task: {pos_multiple: 5}, seeds: [42]}
+    pna_pyg_tx__relinj5_nomsg: {kind: gnn, model: pna_pyg, features: tx, control: nomsg, relational_task: {pos_multiple: 5}, seeds: [42]}
+    gine_tx__relinj5_rewire: {kind: gnn, model: gine, features: tx, control: rewire, relational_task: {pos_multiple: 5}, seeds: [42]}
+    gat_pyg_tx__relinj5_rewire: {kind: gnn, model: gat_pyg, features: tx, control: rewire, relational_task: {pos_multiple: 5}, seeds: [42]}
+    pna_pyg_tx__relinj5_rewire: {kind: gnn, model: pna_pyg, features: tx, control: rewire, relational_task: {pos_multiple: 5}, seeds: [42]}
+    # 실제 양성과 같은 건수(희소함까지 같음)
+    gine_tx__relinj1: {kind: gnn, model: gine, features: tx, relational_task: {pos_multiple: 1}, seeds: [42]}
+    gat_pyg_tx__relinj1: {kind: gnn, model: gat_pyg, features: tx, relational_task: {pos_multiple: 1}, seeds: [42]}
+    pna_pyg_tx__relinj1: {kind: gnn, model: pna_pyg, features: tx, relational_task: {pos_multiple: 1}, seeds: [42]}
+
+  control:   # 위 모델에서 한 가지만 바꿈. 관계 효과는 같은 모델의 원래 실행 - nomsg 로 본다
+    # nomsg          메시지 차단(노드 상수 + 대상 특성만)
+    # rewire         같은 날 안에서 수취 계좌를 섞음. 보낸 계좌는 자기 송금 이력을 그대로 받으므로 "수취 쪽 관계"만 깨진다
+    # nodeperm       그래프는 그대로, 계좌 자리만 바꿈(모든 날 같은 순열 → 엉뚱하지만 계좌마다 일정한 이력 = 이름표로 외울 수 있음)
+    # nodeperm_daily 날마다 다른 순열(이름표로도 못 씀). 양쪽 이력을 모두 깨는 가장 엄격한 섞기
+    # noedge         엣지 특성 제거(연결 구조만)
+    gine_tx__nomsg: {kind: gnn, model: gine, features: tx, control: nomsg}
+    gine_full__nomsg: {kind: gnn, model: gine, features: tx_hist_rel, control: nomsg}
+    gine_tx__nodeperm_daily: {kind: gnn, model: gine, features: tx, control: nodeperm_daily}
+    gine_full__nodeperm_daily: {kind: gnn, model: gine, features: tx_hist_rel, control: nodeperm_daily}
+    gine_tx__rewire: {kind: gnn, model: gine, features: tx, control: rewire}
+    gine_full__rewire: {kind: gnn, model: gine, features: tx_hist_rel, control: rewire}
+    gine_tx__nodeperm: {kind: gnn, model: gine, features: tx, control: nodeperm}
+    gine_full__nodeperm: {kind: gnn, model: gine, features: tx_hist_rel, control: nodeperm}
+    gine_tx__noedge: {kind: gnn, model: gine, features: tx, control: noedge}
+    gine_full__noedge: {kind: gnn, model: gine, features: tx_hist_rel, control: noedge}
+
+  control_pyg:
+    gat_pyg_tx__nomsg: {kind: gnn, model: gat_pyg, features: tx, control: nomsg}
+    gat_pyg_full__nomsg: {kind: gnn, model: gat_pyg, features: tx_hist_rel, control: nomsg}
+    gat_pyg_tx__nodeperm_daily: {kind: gnn, model: gat_pyg, features: tx, control: nodeperm_daily}
+    gat_pyg_full__nodeperm_daily: {kind: gnn, model: gat_pyg, features: tx_hist_rel, control: nodeperm_daily}
+    gat_pyg_tx__rewire: {kind: gnn, model: gat_pyg, features: tx, control: rewire}
+    gat_pyg_full__rewire: {kind: gnn, model: gat_pyg, features: tx_hist_rel, control: rewire}
+    pna_pyg_tx__nomsg: {kind: gnn, model: pna_pyg, features: tx, control: nomsg}
+    pna_pyg_full__nomsg: {kind: gnn, model: pna_pyg, features: tx_hist_rel, control: nomsg}
+    pna_pyg_tx__nodeperm_daily: {kind: gnn, model: pna_pyg, features: tx, control: nodeperm_daily}
+    pna_pyg_full__nodeperm_daily: {kind: gnn, model: pna_pyg, features: tx_hist_rel, control: nodeperm_daily}
+    pna_pyg_tx__rewire: {kind: gnn, model: pna_pyg, features: tx, control: rewire}
+    pna_pyg_full__rewire: {kind: gnn, model: pna_pyg, features: tx_hist_rel, control: rewire}
+
+  augment:   # gan_neg = 음성을 양성인 척 학습한 GAN(대조). 시드별 인코더는 gnn 단계의 gine_full
     aug_none: {kind: augment, method: none}
-    aug_weighted: {kind: augment, method: weighted}
-    aug_replicate: {kind: augment, method: replicate}
-    aug_interpolate: {kind: augment, method: interpolate}
-    aug_gan: {kind: augment, method: gan}
+    aug_weighted_x3: {kind: augment, method: weighted, mult: 3}
+    aug_replicate_x3: {kind: augment, method: replicate, mult: 3}
+    aug_interpolate_x3: {kind: augment, method: interpolate, mult: 3}
+    aug_gan_x3: {kind: augment, method: gan, mult: 3}
+    aug_gan_neg_x3: {kind: augment, method: gan_neg, mult: 3}
+    aug_weighted_x9: {kind: augment, method: weighted, mult: 9}
+    aug_replicate_x9: {kind: augment, method: replicate, mult: 9}
+    aug_interpolate_x9: {kind: augment, method: interpolate, mult: 9}
+    aug_gan_x9: {kind: augment, method: gan, mult: 9}
+    aug_gan_neg_x9: {kind: augment, method: gan_neg, mult: 9}
