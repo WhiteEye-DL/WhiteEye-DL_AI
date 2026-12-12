@@ -19,6 +19,7 @@ import polars as pl  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 from whiteeye import bank_view as bv  # noqa: E402
+from whiteeye.baselines import bank070 as T  # noqa: E402
 from whiteeye.evaluate import selected_mask  # noqa: E402
 
 BLUE, ORANGE, AQUA, GRAY, INK, INK2, GRID = "#257de0", "#f47230", "#00b894", "#9c9c9c", "#191919", "#666666", "#e7e7e7"
@@ -27,9 +28,9 @@ plt.rcParams.update({"font.family": "Malgun Gothic", "axes.unicode_minus": False
                      "axes.grid": True, "grid.color": GRID, "grid.linewidth": .8, "axes.axisbelow": True, "figure.facecolor": "white", "legend.frameon": False})
 KO = {"B01-amount": "금액 내림차순", "B02-format": "지급 방식 양성률만", "B03-hour": "시간대 양성률만", "B04-srcfreq": "송신 계좌 24시간 건수", "B05-dstfreq": "수취 계좌 과거 수신 건수",
       "B06-fmtamt": "지급 방식×금액 표", "B07-logreg": "로지스틱 회귀", "C09-acctlookup": "계좌 조회표(기억)", "T01-basic": "LightGBM 거래 정보만", "T02-hist": "LightGBM +이력",
-      "T03-rel": "LightGBM +이력+관계", "T03-repostop": "T03, 저장소 조기 종료", "T04-spw": "T03, 양성 가중", "T05-neg20": "T03, 음성 20% 표본", "C01-noformat": "T03 − 지급 방식",
-      "C02-notime": "T03 − 시간·요일", "C03-nocum": "T03 − 누적 값", "C04-notimecum": "T03 − 시간·누적", "C05-nosrc": "T03 − 송신 계좌 정보", "C06-noformatsrc": "T03 − 지급 방식·송신",
-      "C07-id": "T03 + 계좌 ID(기억 측정)", "C11-nodst": "T03 − 수취 계좌 정보", "C12-nosrcdst": "T03 − 송신·수취 정보", "C13-day4only": "T03, 9/5만 학습", "E7-b1": "T03 + B1",
+      "T03-rel": "LightGBM +이력+관계", "T03-repostop": "T03, 저장소 조기 종료", "T04-spw": "T03, 양성 가중", "T05-neg20": "T03, 음성 20% 표본", "C01-noformat": "T03에서 지급 방식 뺌",
+      "C02-notime": "T03에서 시간·요일 뺌", "C03-nocum": "T03에서 누적 값 뺌", "C04-notimecum": "T03에서 시간·누적 뺌", "C05-nosrc": "T03에서 송신 계좌 정보 뺌", "C06-noformatsrc": "T03에서 지급 방식·송신 뺌",
+      "C07-id": "T03 + 계좌 ID(기억 측정)", "C11-nodst": "T03에서 수취 계좌 정보 뺌", "C12-nosrcdst": "T03에서 송신·수취 정보 뺌", "C13-day4only": "T03, 9/5만 학습", "E7-b1": "T03 + B1",
       "E7-b1shuf": "T03 + 섞은 B1"}
 MAIN = ["T01-basic", "T02-hist", "T03-rel"]
 
@@ -50,11 +51,13 @@ def fig_ap(t, banks, figs):
         a.set_yticks(range(len(order)), [KO[e] for e in order])
         a.set_xscale("log")
         a.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
-        a.xaxis.set_minor_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}" if f"{v:e}"[0] in "25" and b == "070" else ""))
+        a.xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+        if d["T03-rel"]["ap_mean"] < .01:
+            a.set_xticks([.001, .002, .005, .01])
         a.set_title(f"은행 {b} (양성 {info['pos']} / 후보 {info['n']:,})\n점선 무작위 {r['ap']:.4f}, 회색 띠 무작위 95%", loc="left", fontsize=11)
         a.set_xlabel("평가 9/7~8 AP (로그 눈금). 점 = 시드 평균, 선 = 시드 최소~최대")
         a.grid(axis="y", visible=False)
-    f.suptitle("070은 무작위 범위, 012는 같은 코드로 신호가 잡히는지", x=.01, ha="left", fontsize=13)
+    f.suptitle("같은 코드로 돌린 결과: 070은 무작위 수준, 012는 무작위를 크게 넘음", x=.01, ha="left", fontsize=13)
     f.tight_layout()
     f.savefig(figs / "fig_c1_ap_dot.png", dpi=150)
     plt.close(f)
@@ -70,6 +73,13 @@ def fig_curve(t, banks, figs):
         g = c.filter(pl.col("exp_id") == "T03-rel")
         pos = json.loads((t / f"{b}_eval_info.json").read_text("utf-8"))["pos"]
         a.plot(g["k_per_day"], g["random_hits"] / pos * 100, color=INK2, lw=1.5, ls=(0, (6, 4)), label="무작위 기댓값")
+        info = json.loads((t / f"{b}_eval_info.json").read_text("utf-8"))
+        ks = g["k_per_day"].to_list()
+        band = []
+        for k in ks:
+            q = np.cumsum(T.random_hits_dist([tuple(x) for x in info["daily"]], k))
+            band.append((np.searchsorted(q, .025) / pos * 100, np.searchsorted(q, .975) / pos * 100))
+        a.fill_between(ks, *zip(*band), color=GRAY, alpha=.25, lw=0, label="무작위 95% 범위")
         a.set_title(f"은행 {b}", loc="left", fontsize=11)
         a.set_xlabel("하루 조사 건수 K")
         a.set_ylabel("Recall@K (%)")
@@ -94,7 +104,9 @@ def fig_perm(t, banks, figs):
         a.set_xlabel("평가 9/7~8 AP (T03, 시드 42)")
         if o > 10 * x.max():
             a.set_xscale("log")
-        a.legend(fontsize=9, loc="upper right" if o < 10 * x.max() else "upper center")
+            a.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
+        a.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(5)) if a.get_xscale() == "linear" else None
+        a.legend(fontsize=9, loc="upper left" if o < 10 * x.max() else "upper center")
     f.suptitle("라벨을 날짜 안에서 섞어 다시 학습한 결과와 비교", x=.01, ha="left", fontsize=12)
     f.tight_layout()
     f.savefig(figs / "fig_c3_permutation.png", dpi=150)
@@ -122,7 +134,7 @@ def fig_b1(t, banks, figs):
     f, ax = plt.subplots(1, len(banks), figsize=(5.8 * len(banks), 2.9), squeeze=False)
     for a, b in zip(ax[0], banks):
         d = pl.read_csv(t / f"{b}_diffs.csv")
-        rows = [("E7-b1", "T03-rel", "+B1 − A"), ("E7-b1shuf", "T03-rel", "+섞은 B1 − A"), ("E7-b1", "E7-b1shuf", "+B1 − 섞은 B1")][::-1]
+        rows = [("E7-b1", "T03-rel", "A+B1 대 A"), ("E7-b1shuf", "T03-rel", "A+섞은 B1 대 A"), ("E7-b1", "E7-b1shuf", "A+B1 대 A+섞은 B1")][::-1]
         for k, (m, v, _) in enumerate(rows):
             r = d.filter((pl.col("model") == m) & (pl.col("versus") == v)).row(0, named=True)
             a.plot([r["ap_diff_lo"], r["ap_diff_hi"]], [k, k], color=BLUE if m == "E7-b1" else GRAY, lw=2)
@@ -131,6 +143,7 @@ def fig_b1(t, banks, figs):
         a.set_yticks(range(3), [r[2] for r in rows])
         a.set_ylim(-.6, 2.6)
         a.set_title(f"은행 {b}", loc="left", fontsize=11)
+        a.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(4))
         a.set_xlabel("AP 차이 (시드 3개 평균, 95% 부트스트랩 구간)")
         a.grid(axis="y", visible=False)
     f.suptitle("B1(수취 계좌의 24시간 전 은행 고유 송신 계좌 수)을 더한 효과. 두 칸의 가로 눈금이 다름", x=.01, ha="left", fontsize=12)
