@@ -28,6 +28,9 @@ EXC_4_2 = ("특정금융정보법 제4조(불법재산 등으로 의심되는 �
            "2. 제3조제1항 각 호의 업무에 상당하는 업무를 수행하는 외국의 기관(이하 “외국금융정보분석기구”라 한다)에 대하여")
 # 합성 조각(실제 법령 아님) — "할 수 없다" · "할 수 있다" 끊김 확인용
 EXC_SYN = "합성 규정 제2조(제한) 금융회사는 이 기록을 다른 목적으로 사용할 수 없다. 다만, 담당자는 기록을 열람할 수 있다."
+# 합성 조각 — 12/11 이재혁 #10 리뷰 2의 남은 어미(되지 아니 · 될 수 없 · 을 수 없)
+EXC_SYN2 = ("합성 규정 제3조(신고) 신고가 수리되지 아니한 자는 갱신을 받을 수 없다. 작성자는 검토자가 될 수 없다. "
+            "기록은 5년간 보관되어야 하며, 요청이 있으면 제공될 수 있다.")
 
 
 def _chunk(cid, art, text):
@@ -35,7 +38,8 @@ def _chunk(cid, art, text):
 
 
 LAWS = {"FTRA_Act-제4조-2": _chunk("FTRA_Act-제4조-2", "제4조", EXC_4_2),
-        "FTRA_Rep-제98조-1": _chunk("FTRA_Rep-제98조-1", "제98조", EXC_SYN)}
+        "FTRA_Rep-제98조-1": _chunk("FTRA_Rep-제98조-1", "제98조", EXC_SYN),
+        "FTRA_Rep-제97조-1": _chunk("FTRA_Rep-제97조-1", "제97조", EXC_SYN2)}
 
 
 def cite(doc, quote):
@@ -49,6 +53,9 @@ def cite(doc, quote):
     ("FTRA_Act-제4조-2", "그 보고와 관련된 금융거래등의 상대방을 포함하여 다른 사람에게 누설"),   # "하여서는 아니 된다" 앞
     ("FTRA_Act-제4조-2", "다른 사람에게 누설"),
     ("FTRA_Rep-제98조-1", "금융회사는 이 기록을 다른 목적으로 사용"),                         # "할 수 없다" 앞
+    ("FTRA_Rep-제97조-1", "신고가 수리"),                                                     # "되지 아니한" 앞
+    ("FTRA_Rep-제97조-1", "자는 갱신을 받"),                                                  # "을 수 없다" 앞
+    ("FTRA_Rep-제97조-1", "작성자는 검토자가"),                                               # "될 수 없다" 앞
 ])
 def test_neg_cut_before_hayeoseoneun_and_halsu(doc, quote):
     assert match_quote(quote, LAWS[doc]).cut_negation is True
@@ -60,6 +67,8 @@ def test_neg_cut_does_not_flag_permission_or_full_quote():
     # "할 수 있다"(허용) 앞에서 끊긴 것은 부정어 절단이 아님, 부정어까지 인용하면 통과
     assert match_quote("담당자는 기록을 열람", LAWS["FTRA_Rep-제98조-1"]).cut_negation is False
     assert cite("FTRA_Rep-제98조-1", "다른 목적으로 사용할 수 없다").issues == []
+    for q in ("기록은 5년간 보관", "요청이 있으면 제공", "신고가 수리되지 아니한 자", "갱신을 받을 수 없다"):
+        assert cite("FTRA_Rep-제97조-1", q).issues == [], q
     assert cite("FTRA_Act-제4조-2", "다른 사람에게 누설하여서는 아니 된다").issues == []
 
 
@@ -175,6 +184,60 @@ def test_window_24h_allowed(cases, text, refs):
 def test_window_24h_not_a_free_number(cases, text, refs):
     r = run(cases["C1"], facts=[{"text": text, "refs": refs}])
     assert "UNBOUND_NUMBER" in r.codes() or "MISBOUND_NUMBER" in r.codes(), [i.to_dict() for i in r.issues]
+
+
+# ---- 5-1. "24시간 + 집계 명사"(12/11 이재혁 #10 리뷰 1) — 창이 있는 기준(①②③⑤) 값을 refs 로 단 문장만
+@pytest.mark.parametrize("text,refs", [
+    ("TX7002의 24시간 송금처 수는 1곳으로 확인됩니다.", ["tx:7002.sender", "crit:1.n_receivers"]),
+    ("보낸 계좌의 24시간 입금액은 4,028달러입니다.", ["crit:2.recv_usd_24h"]),
+    ("보낸 계좌가 24시간 받은 금액은 4,028달러입니다.", ["crit:2.recv_usd_24h"]),
+    ("받는 계좌의 24시간 송금인 수는 1곳입니다.", ["crit:5.n_senders_to_receiver"]),
+])
+def test_window_24h_with_aggregate_noun_allowed(cases, text, refs):
+    r = run(cases["C2"], facts=[{"text": text, "refs": refs}])
+    assert r.ok, [i.to_dict() for i in r.issues]
+
+
+def test_window_24h_with_aggregate_noun_in_inference_and_check(cases):
+    r = run(cases["C2"], inferences=[{"text": "24시간 송금처 수가 1곳이라 분산 송금으로 보기 어렵습니다.",
+                                      "basis_refs": ["crit:1.n_receivers"]}])
+    assert r.ok, [i.to_dict() for i in r.issues]
+    assert run(cases["C2"], additional_checks=["보낸 계좌의 24시간 송금처 수를 다시 확인합니다."]).ok
+
+
+_REFS_C1 = ["tx:7002.sender", "crit:1.n_receivers"]
+
+
+@pytest.mark.parametrize("text,refs", [
+    ("TX7002의 24시간 송금처 수는 2곳입니다.", _REFS_C1),                         # 건수는 계속 대조
+    ("TX7002의 25시간 송금처 수는 1곳입니다.", _REFS_C1),                         # 기준 창이 아닌 기간
+    ("TX7002의 24시간 송금처 수는 적습니다.", ["tx:7002.sender"]),                # 창이 있는 기준 refs 없음
+    ("TX7002의 24시간 송금처 수는 적습니다.", ["tx:7002.sender", "crit:4.multiple"]),  # ④ 는 24시간 창이 아님
+    ("TX7002의 24시간 전에 송금처 1곳이 있습니다.", _REFS_C1),                    # 시점 주장
+    ("TX7002의 24시간 전 송금처 수는 1곳입니다.", _REFS_C1),
+    ("TX7002의 24시간 뒤 송금처 수는 1곳입니다.", _REFS_C1),
+    ("24시간 송금이 쉬지 않고 이어졌습니다.", ["crit:1.n_receivers"]),             # 집계가 아닌 "하루 종일"
+])
+def test_window_24h_with_noun_not_a_free_number(cases, text, refs):
+    r = run(cases["C2"], facts=[{"text": text, "refs": refs}])
+    assert {"UNBOUND_NUMBER", "MISBOUND_NUMBER"} & set(r.codes()), [i.to_dict() for i in r.issues]
+
+
+@pytest.mark.parametrize("text,refs", [
+    ("대상 거래 이후 24시간 송금처 수는 1곳입니다.", ["crit:1.n_receivers"]),       # 기준 창은 대상 거래 이전
+    ("대상 거래 이후 24시간 동안 1곳으로 보냈습니다.", ["crit:1.n_receivers"]),
+    ("다음 24시간 안에 1곳으로 보냈습니다.", ["crit:1.n_receivers"]),
+    ("이전 24시간 전에 받은 돈입니다.", ["crit:2.recv_usd_24h"]),                  # 앞말이 있어도 시점 주장은 시점 주장
+    ("24시간 내내 송금이 이어졌습니다.", ["crit:1.n_receivers"]),                  # "24시간 내" 가 아님
+])
+def test_window_24h_wrong_direction_or_point_in_time_blocked(cases, text, refs):
+    r = run(cases["C2"], facts=[{"text": text, "refs": refs}])
+    assert "UNBOUND_NUMBER" in r.codes(), [i.to_dict() for i in r.issues]
+
+
+def test_window_24h_after_target_allowed_in_additional_check(cases):
+    # 앞으로 확인할 일을 적는 추가 확인 문장은 사실 주장이 아니므로 그대로 허용
+    assert run(cases["C2"], additional_checks=["대상 거래 이후 24시간 안에 돈이 다시 나갔는지 확인이 필요합니다."]).ok
 
 
 # ============================================================================ 6. 괄호 안 쉼표 → 다른 거래와 금액 짝(#6 리뷰 4 · #8)

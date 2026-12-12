@@ -116,8 +116,14 @@ UNDETERMINED_MIN_AFTER = re.compile(r"^\s*건\s*미만")
 # "24시간 전에"(시점 주장) · "24건" 은 허용하지 않는다.
 WINDOW_HOURS = {float(c["thresholds"]["window_hours"]) for c in CRITERIA.values() if "window_hours" in c["thresholds"]}
 WINDOW_UNIT = re.compile(r"^\s*시간")
-WINDOW_AFTER = re.compile(r"^\s*시간\s*(?:안|이내|내|동안|사이|창)")
+WINDOW_AFTER = re.compile(r"^\s*시간\s*(?:안|이내|내(?!내|역)|동안|사이|창)")
 WINDOW_BEFORE = re.compile(r"(?:직전|최근|지난|이전|전)\s*$")
+# "TX1의 24시간 송금처 수"(12/11 이재혁 #10 리뷰 1) — 24시간 바로 뒤가 집계 명사이고, 창이 있는 기준(①②③⑤) 값이 refs 에 있을 때만.
+WINDOW_NOUN = re.compile(r"^\s*시간\s*(?:(?:송금|입금|출금|수취|거래|이체)\s?(?:처|인|액|금액|합계|총액|건수|횟수|계좌)|"
+                         r"(?:받은|보낸|받는|보내는)\s?(?:돈|금액|총액|합계|곳|계좌|건수|횟수))")
+# 창이 아닌 것: 시점 주장("24시간 전에 · 뒤"), 대상 거래 이후 기간("이후 24시간" — 기준 창은 대상 거래 이전)
+WINDOW_POINT = re.compile(r"^\s*시간\s*(?:이전|이후|전|후|뒤)(?:에|의|부터|까지|[\s,.]|$)")
+WINDOW_FUTURE = re.compile(r"(?:다음|이후|향후|앞으로|뒤|후)\s*$")
 JUDGMENT = re.compile(r"의심(된|되|스럽|됨|할\s?만)|가능성이|(으로|로)\s?(보입|보인|보여|판단)|판단(됩|된|합|한다)|"
                       r"권고(합|한다|함|드립)|필요(합니다|하다|함)|보고\s?대상|우선\s?검토|추정(됩|된|합)|위험(이|도가)\s?높")
 STRONG_JUDGMENT = re.compile(r"의심(된|되|스럽|됨)|가능성이\s?(높|크)|(으로|로)\s?판단|보고\s?대상|위험(이|도가)\s?높")
@@ -529,8 +535,10 @@ def check_statement(text: str, refs: list[str], facts: CaseFacts, where: str, re
 
         if in_ref or any(_matches(x, dec, pct, v) for v in allowed_constants.values()):
             continue
-        if (not pct and dec == 0 and x in WINDOW_HOURS and WINDOW_UNIT.match(body[ne:])
-                and (WINDOW_AFTER.match(body[ne:]) or WINDOW_BEFORE.search(body[max(0, ns - 6):ns]))):
+        before = body[max(0, ns - 6):ns]
+        if (not pct and dec == 0 and x in WINDOW_HOURS
+                and _is_window_phrase(before, body[ne:], x, everything if kind == "check" else vals)
+                and (kind == "check" or not WINDOW_FUTURE.search(before))):
             continue   # 심사 기준 창 길이(24시간)는 팀 정의 수치
         if UNDETERMINED_MIN_AFTER.match(body[ne:]) and any(_matches(x, dec, pct, v) for v in undetermined_min):
             continue   # 판단 불가 기준의 이력 최소 건수("3건 미만")는 팀 정의 수치
@@ -605,6 +613,17 @@ def _check_support_strength(text: str, vals: dict[str, Any], ref_tx: set[str], f
             res.add("WEAK_SUPPORT", where, f"'{s.group(0)}' — 급증 주장인데 기준 ④(금액 급증)가 "
                     + ("판단 불가" if c4 is not None and c4.met is None else "해당하지 않음"),
                     expected="기준 ④ met=true", found=s.group(0))
+
+
+def _is_window_phrase(before: str, after: str, hours: float, refs) -> bool:
+    """숫자 앞뒤 말로 보아 심사 기준 창 길이("직전 24시간 동안")를 쓴 것인가. refs 는 문장이 쓸 수 있는 값 주소."""
+    if not WINDOW_UNIT.match(after) or WINDOW_POINT.match(after):
+        return False
+    if WINDOW_AFTER.match(after) or WINDOW_BEFORE.search(before):
+        return True
+    return bool(WINDOW_NOUN.match(after)) and any(
+        CRITERIA[int(m.group(1))]["thresholds"].get("window_hours") == hours
+        for m in (re.match(r"crit:(\d+)\.", r) for r in refs) if m and int(m.group(1)) in CRITERIA)
 
 
 def _criterion_constants(cid: int) -> dict[str, float]:
