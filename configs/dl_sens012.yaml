@@ -1,0 +1,57 @@
+# E14: 012 의 양성 수로 관계 신호를 찾을 수 있는가(검정 감도). 모델 · 학습 설정은 bank070_dl.yaml 과 같고 실행 목록만 다르다.
+# 실제 라벨을 쓰지 않는 주입 과제이므로 9/6 값만 본다. 평가일은 채점하지 않는다.
+seeds: {"012": [42, 43, 44, 45, 46], "070": [42, 43, 44]}
+
+# Residual MLP = baselines.models.build_mlp("resmlp"). 구조는 baselines.yaml 의 resmlp(width 128 · blocks 3)와 같다.
+# 070 은 학습 행이 16만이라 epoch 당 갱신이 40번뿐이므로 에폭 상한 · 인내만 늘렸다(12 · 3 → 60 · 10).
+mlp: {arch: resmlp, width: 128, blocks: 3, dropout: 0.1, lr: 0.001, weight_decay: 0.00001, batch_size: 4096,
+      epochs: 60, patience: 10, loss: bce}
+
+# 그래프 3종은 합성곱 층이 다르고(gat_pyg 는 노드 초기값도) 은닉 크기 · 층 수 · 분류 헤드 · 학습 조건이 같다. 하루 = 전체 배치 1회, epoch 당 갱신 4번(day 1~4)
+#   gine    = 저장소의 snapshot_gnn.EdgeGNN(GINE 정 · 역방향 2층)
+#   gat_pyg = 같은 틀에 PyG GATv2Conv. GATv2Conv 만으로는 엣지 정보가 전달되지 않아(특성이 어텐션 가중치에만 쓰이고 노드 초기값이
+#             상수라 메시지 값이 모두 같음) 노드 초기값에 그 계좌의 과거 엣지 인코딩 평균을 더했다. gine · pna_pyg 에는 넣지 않은 차이다
+#   pna_pyg = 같은 틀에 PyG PNAConv (명세 E3 모델군의 임시 재현)
+# 메시지 그래프 = 대상 날짜보다 앞선 날짜의 그 은행 관여 거래만(이웃 표본 추출 없음). 엣지 특성은 거래 정보(tx 묶음)와 경과일.
+gnn:
+  hidden: 64
+  layers: 2
+  lr: 0.001
+  epochs: 200
+  patience: 30
+  loss: weighted_bce
+  edge_features: tx
+  gat: {heads: 4}
+  pna: {aggregators: [mean, min, max, std], scalers: [identity, amplification, attenuation], towers: 1}
+  note: "gat_pyg · pna_pyg 는 PyG 기본 층으로 만든 임시 재현이며 전종문의 GAT · MEGA-PNA-lite 가 아님. gat_pyg 는 PyG GATv2Conv 만으로는 엣지 정보가 전달되지 않아 노드 초기값에 과거 엣지 인코딩 평균을 추가(gine · pna_pyg 에는 없음)"
+
+# 증강 비교: 고정 인코더(같은 시드의 gine_full)의 64차원 거래 임베딩(분류기 첫 선형층 출력) 위에 같은 헤드를 새로 학습
+# mult = 학습 양성 1건당 추가 수량. 3배와 9배 두 수준. 가중 손실은 같은 양만큼의 양성 가중치(4 · 10)
+augment:
+  encoder: gine_full
+  knn: 5
+  head: {arch: mlp, hidden: [64], dropout: 0.1, lr: 0.001, weight_decay: 0.00001, batch_size: 4096,
+         epochs: 60, patience: 10, loss: bce}
+  gan: {kind: wgan_gp, noise: 32, hidden: 64, steps: 2000, critic_steps: 5, lr: 0.0002, gp: 10.0, batch: 128}
+  note: "임시 비교군. 전종문의 공식 증강 구현이 저장소에 없어 최소 구현"
+
+stages:
+  sens:
+    gine_tx__relinj1: {kind: gnn, model: gine, features: tx, relational_task: {pos_multiple: 1}}
+    pna_pyg_tx__relinj1: {kind: gnn, model: pna_pyg, features: tx, relational_task: {pos_multiple: 1}}
+    gine_tx__relinj1_nomsg: {kind: gnn, model: gine, features: tx, control: nomsg, relational_task: {pos_multiple: 1}}
+    gine_tx__relinj2: {kind: gnn, model: gine, features: tx, relational_task: {pos_multiple: 2}}
+    pna_pyg_tx__relinj2: {kind: gnn, model: pna_pyg, features: tx, relational_task: {pos_multiple: 2}}
+    gine_tx__relinj2_nomsg: {kind: gnn, model: gine, features: tx, control: nomsg, relational_task: {pos_multiple: 2}}
+    gine_tx__relinj5: {kind: gnn, model: gine, features: tx, relational_task: {pos_multiple: 5}}
+    pna_pyg_tx__relinj5: {kind: gnn, model: pna_pyg, features: tx, relational_task: {pos_multiple: 5}}
+    gine_tx__relinj5_nomsg: {kind: gnn, model: gine, features: tx, control: nomsg, relational_task: {pos_multiple: 5}}
+    gine_full__relinj1: {kind: gnn, model: gine, features: tx_hist_rel, relational_task: {pos_multiple: 1}}
+    pna_pyg_full__relinj1: {kind: gnn, model: pna_pyg, features: tx_hist_rel, relational_task: {pos_multiple: 1}}
+    gine_full__relinj1_nomsg: {kind: gnn, model: gine, features: tx_hist_rel, control: nomsg, relational_task: {pos_multiple: 1}}
+    gine_full__relinj2: {kind: gnn, model: gine, features: tx_hist_rel, relational_task: {pos_multiple: 2}}
+    pna_pyg_full__relinj2: {kind: gnn, model: pna_pyg, features: tx_hist_rel, relational_task: {pos_multiple: 2}}
+    gine_full__relinj2_nomsg: {kind: gnn, model: gine, features: tx_hist_rel, control: nomsg, relational_task: {pos_multiple: 2}}
+    gine_full__relinj5: {kind: gnn, model: gine, features: tx_hist_rel, relational_task: {pos_multiple: 5}}
+    pna_pyg_full__relinj5: {kind: gnn, model: pna_pyg, features: tx_hist_rel, relational_task: {pos_multiple: 5}}
+    gine_full__relinj5_nomsg: {kind: gnn, model: gine, features: tx_hist_rel, control: nomsg, relational_task: {pos_multiple: 5}}
