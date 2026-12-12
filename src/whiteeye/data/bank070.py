@@ -26,7 +26,7 @@ from ..bank_view import check_bank_id
 from ..features.fx import add_usd_amounts, estimate_usd_rates
 from ..features.history import (_tables, compute_account_features, compute_pair_features, transaction_features)
 from ..graph.snapshot import SNAP_COLS, compute_snapshot_features
-from .io import load_accounts, scan_trans
+from .io import CANON_COLUMNS, SCHEMA, TS_FORMAT, check_header, load_accounts
 from .prepare import CATS, FIT_DAYS
 
 DAY0 = dt.datetime(2022, 9, 1)
@@ -45,13 +45,21 @@ META = ["tx_id", "day", "t", "from_bank", "to_bank"]
 
 
 # ------------------------------------------------------------------ 읽기 · 적합
+def scan_raw(csv_path: Path) -> pl.LazyFrame:
+    """원본을 모두 문자열로 읽은 뒤 형을 바꾼다. 공통 `scan_trans` 는 polars 1.35(Colab)에서 schema 가 무시돼
+    은행 ID 가 정수로 읽힌다(앞자리 0 이 사라짐). 2.2(로컬)에서는 두 방법의 결과가 같다."""
+    check_header(csv_path)
+    lf = pl.scan_csv(csv_path, has_header=False, skip_rows=1, new_columns=CANON_COLUMNS, infer_schema=False)
+    return lf.with_row_index("tx_id").with_columns(
+        pl.col("timestamp").str.strptime(pl.Datetime("ms"), TS_FORMAT),
+        *[pl.col(c).cast(t) for c, t in SCHEMA.items() if t != pl.String])
+
+
 def load_bank_raw(csv_path: Path, bank: str, last_day: int = LAST_DAY) -> pl.DataFrame:
     """원본 CSV 에서 은행 문자열로 거른 거래(day 0~last_day). tx_id = 원본 데이터 행 순번."""
     bank = check_bank_id(bank)
     end = DAY0 + dt.timedelta(days=last_day + 1)
-    lf = (scan_trans(csv_path).drop("from_bank_id", "to_bank_id")
-          .filter((pl.col("from_bank") == bank) | (pl.col("to_bank") == bank)))
-    # 시각 조건은 읽은 뒤에 건다: polars 1.35(Colab)는 문자열 → 시각 변환 전으로 조건을 내려 오류가 난다
+    lf = (scan_raw(csv_path).filter((pl.col("from_bank") == bank) | (pl.col("to_bank") == bank)))
     return add_time(lf.collect(engine="streaming").filter(pl.col("timestamp") < end)).sort("tx_id")
 
 
@@ -64,7 +72,7 @@ def fit_fx_all_banks(csv_path: Path, fit_days: tuple[int, int] = FIT_DAYS) -> pl
     """전체 은행 · 학습일 교차통화 거래에서 통화별 USD 환산 상수(모듈 설명의 환율 항목)."""
     lo, hi = DAY0 + dt.timedelta(days=fit_days[0]), DAY0 + dt.timedelta(days=fit_days[1] + 1)
     cols = ["payment_currency", "receiving_currency", "amount_paid", "amount_received"]
-    x = (scan_trans(csv_path).filter(pl.col("payment_currency") != pl.col("receiving_currency"))
+    x = (scan_raw(csv_path).filter(pl.col("payment_currency") != pl.col("receiving_currency"))
          .select("timestamp", *cols).collect(engine="streaming"))
     return estimate_usd_rates(x.filter((pl.col("timestamp") >= lo) & (pl.col("timestamp") < hi)).select(cols))
 
