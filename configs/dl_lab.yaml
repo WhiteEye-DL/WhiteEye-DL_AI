@@ -66,3 +66,14 @@ groups:
     g3_gine_pw6_lr6e3: {preset: old_gnn, target: tx_hist_rel, enc: gine, pos_weight: 6.275, lr: 0.006}
     e1_gine_hist: {preset: common, target: tx, enc: gine, edge: tx_hist}    # 메시지 간선에 그 거래 시점까지의 이력(직전 간격 · 건수)
     e2_nbr_hist: {preset: common, target: tx, enc: nbr, pair: true, cutoff: minute, edge: tx_hist}
+  shift:        # E12: 검증일 입력이 학습 범위를 벗어나는 문제. 기준선은 ref 의 같은 모델
+    x1_noweek: {preset: common, target: tx_hist_rel, drop: [weekday]}
+    x2_nodrift: {preset: common, target: tx_hist_rel, drop: [weekday, src_age, dst_age, snap_src_wcc_size, snap_dst_wcc_size]}
+    x3_clip: {preset: common, target: tx_hist_rel, xform: clip}
+    x4_quant: {preset: common, target: tx_hist_rel, xform: quantile}
+    x5_noweek_quant: {preset: common, target: tx_hist_rel, drop: [weekday], xform: quantile}
+    x6_old_noweek: {preset: old_gnn, target: tx_hist_rel, drop: [weekday]}
+    x7_tx_noweek: {preset: common, target: tx, drop: [weekday]}
+    x8_gine_noweek: {preset: common, target: tx, enc: gine, drop: [weekday]}
+    lgbm_noweek: {preset: lgbm, target: tx_hist_rel, drop: [weekday]}       # 대조: 트리는 영향이 작아야 한다
+    lgbm_tx_noweek: {preset: lgbm, target: tx, drop: [weekday]}

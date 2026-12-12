@@ -11,3 +11,5 @@ E08_불균형: [[i1_wbce_sqrt, mlp_full], [i2_wbce_ratio, mlp_full], [i3_focal, 
 E09_최적화: [[o1_lr3e4, mlp_full], [o2_lr3e3, mlp_full], [o3_steps5000, mlp_full], [o4_batch1024, mlp_full], [o5_small, mlp_full], [o6_drop3, mlp_full], [o7_wd1e2, mlp_full]]
 E10_공식설정: [[r5_old_pw6, r0_old], [r6_old_lr6e3, r0_old], [g3_gine_pw6_lr6e3, g2_gine_old], [g2_gine_old, r0_old]]
 E11_간선이력: [[e1_gine_hist, g0_gine], [e2_nbr_hist, n3_both]]
+E12_입력이동: [[x1_noweek, mlp_full], [x2_nodrift, mlp_full], [x3_clip, mlp_full], [x4_quant, mlp_full], [x5_noweek_quant, mlp_full], [x6_old_noweek, r0_old], [x7_tx_noweek, mlp_tx], [x8_gine_noweek, g0_gine], [lgbm_noweek, lgbm_full], [lgbm_tx_noweek, lgbm_tx]]
+E12b_남은차이: [[x1_noweek, lgbm_noweek], [x5_noweek_quant, lgbm_noweek], [x6_old_noweek, lgbm_noweek]]

@@ -30,7 +30,7 @@ ROLES = ("src_out", "src_in", "dst_in", "dst_out")
 BASE = dict(target="tx", edge="tx", enc="none", head="resmlp", width=128, blocks=3, dropout=0.1, hidden=64, layers=2,
             cutoff="day", pair=False, count=True, k=32, agg="mean", time="log", fuse="concat", gine_aggr="sum", shuffle_nbr=False,
             opt="adamw", lr=1e-3, wd=1e-5, batch=4096, steps=1500, n_eval=30, tail=0.2, loss="bce", pos_weight=None,
-            pos_per_batch=0, clip=None, permute=False, lgbm=None)
+            pos_per_batch=0, clip=None, permute=False, lgbm=None, drop=(), xform="std")
 
 
 # ---------------------------------------------------------------------------- 데이터
@@ -46,12 +46,32 @@ def load(data_dir, check_counts=True) -> Bank070:
     return D
 
 
-def fold_matrix(D: Bank070, fs: str, train_days) -> np.ndarray:
-    """그 겹의 학습일로만 적합한 변환."""
+def fold_matrix(D: Bank070, fs: str, train_days, drop=(), xform="std") -> np.ndarray:
+    """그 겹의 학습일로만 적합한 변환.
+    drop: 뺄 원래 열 이름(그 열의 one-hot · 결측 표시도 함께 뺀다).
+    xform: std = 부호 보존 log1p + 표준화(기존) · clip = std 뒤 학습일 0.1~99.9% 범위로 자름 · quantile = 학습일 순위 → 정규 점수"""
     rows = np.flatnonzero(np.isin(D.day, train_days))
     D._fit, D._cache = FitStats.fit(D.X[rows], D.cols, D.cat_cols, D.day[rows]), {}
-    M = D.matrix(fs)[0]
+    M, names = D.matrix(fs)
     D._fit, D._cache = None, {}
+    miss = set(drop) - set(D.cols)
+    if miss:
+        raise KeyError(f"없는 열 {miss}")
+    keep = [i for i, n in enumerate(names) if not any(n == c or n.startswith(c + "=") or n == c + "_isna" for c in drop)]
+    M = M[:, keep]
+    if xform == "std":
+        return M
+    num = [k for k, i in enumerate(keep) if "=" not in names[i] and not names[i].endswith("_isna")]
+    for k in num:
+        v = np.sort(M[rows, k])
+        if xform == "clip":
+            M[:, k] = np.clip(M[:, k], v[int(0.001 * (len(v) - 1))], v[int(0.999 * (len(v) - 1))])
+        elif xform == "quantile":                  # 동점은 가운데 순위
+            from scipy.special import ndtri
+            q = (np.searchsorted(v, M[:, k], "left") + np.searchsorted(v, M[:, k], "right")) / (2 * len(v))
+            M[:, k] = ndtri(np.clip(q, 0.5 / len(v), 1 - 0.5 / len(v)))
+        else:
+            raise ValueError(xform)
     return M
 
 
@@ -230,7 +250,7 @@ def _batches(tr, y, day, c, gen):
 def run_lgbm(D: Bank070, c: dict, y, tr, va, seed: int):
     """같은 겹 · 같은 열의 LightGBM 기준선. 나무 수를 미리 정해 두고 조기 종료를 쓰지 않는다(원값 입력, 결측 그대로)."""
     import lightgbm as lgb
-    ix = [D.cols.index(n) for n in D.feature_names(c["target"])]
+    ix = [D.cols.index(n) for n in D.feature_names(c["target"]) if n not in c["drop"]]
     m = lgb.LGBMClassifier(random_state=seed, verbose=-1, n_jobs=4, deterministic=True, force_row_wise=True, **c["lgbm"])
     m.fit(D.X[np.ix_(tr, ix)], y[tr])
     n = m.n_estimators_
@@ -265,8 +285,8 @@ def run_fold(D: Bank070, cfg: dict, val_day: int, seed: int, dev, nbr_cache: dic
     if c["lgbm"]:
         s, st, hist = run_lgbm(D, c, y, tr, va, seed)
         return result(s, st, hist, None)
-    Xt = torch.from_numpy(fold_matrix(D, c["target"], trd)).to(dev)
-    xe = torch.from_numpy(fold_matrix(D, c["edge"], trd)).to(dev) if c["enc"] != "none" else None
+    Xt = torch.from_numpy(fold_matrix(D, c["target"], trd, c["drop"], c["xform"])).to(dev)
+    xe = torch.from_numpy(fold_matrix(D, c["edge"], trd, c["drop"], c["xform"])).to(dev) if c["enc"] != "none" else None
     nb = None
     if c["enc"] == "nbr":
         key = (c["k"], c["cutoff"])

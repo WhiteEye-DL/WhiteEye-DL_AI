@@ -42,7 +42,7 @@ def test_neighbors_match_brute_force(cutoff):
 def _run(monkeypatch, cfg, D=None):
     monkeypatch.setattr(Toy, "cols", ["f"], raising=False)
     monkeypatch.setattr(Toy, "feature_names", lambda self, fs: ["f"], raising=False)
-    monkeypatch.setattr(L, "fold_matrix", lambda D, fs, days: D.X)
+    monkeypatch.setattr(L, "fold_matrix", lambda D, fs, days, *a: D.X)
     base = dict(steps=250, batch=512, n_eval=5, width=32, blocks=1, hidden=16, k=64)
     return L.run_fold(D or Toy(), {**base, **cfg}, 5, 0, "cpu")
 
@@ -83,3 +83,26 @@ def test_future_and_val_labels_do_not_change_scores(monkeypatch):
 def test_unknown_option_is_rejected(monkeypatch):
     with pytest.raises(KeyError):
         _run(monkeypatch, dict(tyop=1))
+
+
+def test_fold_matrix_drop_and_xform():
+    """학습일 통계만 쓰는지, 뺄 열이 one-hot · 결측 표시까지 빠지는지, 범위를 벗어난 값이 눌리는지."""
+    from whiteeye.dl070.data import Bank070
+    r = np.random.default_rng(0)
+    n = 900
+    day = np.repeat([1, 2, 5], 300)
+    X = np.stack([day.astype(float), r.normal(size=n), r.integers(0, 3, n)], 1).astype(np.float32)
+    X[::7, 1] = np.nan
+    D = Bank070(np.arange(n), day, np.zeros(n, np.int8), X, ["weekday", "v", "c_code"], {"tx": ["weekday", "v", "c_code"]}, ["c_code"],
+                np.zeros(n), np.zeros(n), "012", "x")
+    full = L.fold_matrix(D, "tx", (1, 2))
+    assert full.shape[1] == 6 and full[day == 5, 0].min() > full[day < 5, 0].max()
+    assert L.fold_matrix(D, "tx", (1, 2), ("weekday", "v")).shape[1] == 3
+    for x in ("clip", "quantile"):
+        M = L.fold_matrix(D, "tx", (1, 2), (), x)
+        assert M[day == 5, 0].max() <= M[day < 5, 0].max() + 1e-6 or x == "quantile"
+        E = Bank070(D.tx_id, day, D.y, X.copy(), D.cols, D.groups, D.cat_cols, D.src, D.dst, "012", "x")
+        E.X[day == 5] *= 3
+        assert np.allclose(L.fold_matrix(E, "tx", (1, 2), (), x)[day < 5], M[day < 5])      # 검증일 값이 학습일 변환을 바꾸지 않는다
+    with pytest.raises(KeyError):
+        L.fold_matrix(D, "tx", (1, 2), ("없는열",))

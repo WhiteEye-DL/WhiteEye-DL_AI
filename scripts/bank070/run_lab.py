@@ -37,14 +37,15 @@ def jobs_of(cfg, a):
             yield g, n, {**cfg.get("defaults", {}), **base, **sp}
 
 
-LATER = ("edge",)        # 실험 도중에 추가한 설정. 기본값이면 이 설정이 없던 때의 지문도 같은 실행으로 본다
+LATER = ("edge", "drop", "xform")        # 실험 도중에 추가한 설정. 기본값이면 이 설정이 없던 때의 지문도 같은 실행으로 본다
 
 
 def signatures(c, seed, day, data_version):
     full = {**L.BASE, **c}
     out = [full]
-    if all(full[k] == L.BASE[k] for k in LATER):
-        out.append({k: v for k, v in full.items() if k not in LATER})
+    for i in range(len(LATER)):              # 설정이 하나씩 추가된 순서대로, 그 시점의 지문을 만든다
+        if all(full[k] == L.BASE[k] for k in LATER[i:]):
+            out.append({k: v for k, v in full.items() if k not in LATER[i:]})
     return [sha256_obj({"c": x, "seed": seed, "day": day, "data": data_version})[:12] for x in out]
 
 
