@@ -24,6 +24,8 @@ cp configs/paths.local.example.yaml configs/paths.local.yaml   # 데이터 위�
 | 내 모델 점수 평가 | `python scripts/eval_predictions.py preds.parquet --name D07_xxx_s42` (3절) | `outputs/runs/<버전>/<프로필>/<이름>/` |
 | GPU 노트북 | Colab에서 `notebooks/gpu_00~02` 열기 (5절) | Drive `WhiteEye/outputs/` |
 
+> **적합 범위 변경 뒤 주의**: 지금 공유 중인 `HI-Small-892825fe-bdbf752d`는 환율 · 범주 사전을 옛 범위(9/1~6)로 구한 데이터입니다. 이 데이터로 누수 점검을 돌리면 3번 항목(`3_train_only_statistics`)이 실패로 나옵니다(환율 최대 0.08% 차이, 9/1에만 있는 `Reinvestment`가 사전에 포함). 다시 만들면 `Reinvestment` 코드는 -1, `Wire` 코드는 6 → 5로 바뀌는데 적합 날짜는 `configs/data.yaml`에 없어 `data_version`은 그대로입니다. **재생성할 때는 버전을 구분할 방법을 먼저 정해야 합니다**(기존 점수 · 모델과 섞이지 않게).
+
 `data/`(원본 제외 폴더만)와 `outputs/`는 Git에 올라가지 않습니다. 원본 · 전처리 데이터와 인증 정보는 커밋하지 않습니다.
 
 ## 1. 데이터 준비
@@ -62,7 +64,7 @@ source 루트에는 원본(raw)과 전처리 결과(interim, processed)가 있�
 | 거래 ID | `tx_id` = 원본 Trans.csv의 데이터 행 순번(0부터) |
 | 계좌 ID | 정수화한 은행 ID + `:` + 계좌번호. 계좌번호만으로는 8개가 겹칩니다 |
 | 분할 | 일 단위입니다. Train 9/1~6, Val 9/7~8, Test 9/9~10이고, 9/11 이후 꼬리는 뺍니다. Train 안의 학습 · 내부 검증 날짜는 **분할 프로필**(2절)로 정합니다. 추천안 `common_v1`: 9/1 은 이력 계산에만, 학습 9/2~5, 내부 검증(조기 종료) 9/6, 음성 전체 |
-| 특성 | 거래 시각보다 **엄격히 이전**인 거래만 씁니다(같은 분 제외). 그래프 통계는 전날까지만 씁니다. 환율 · 범주 사전 · 정규화는 Train에서만 구합니다 |
+| 특성 | 거래 시각보다 **엄격히 이전**인 거래만 씁니다(같은 분 제외). 그래프 통계는 전날까지만 씁니다. 환율 · 범주 사전 · 정규화는 학습일(common_v1: 9/2~5, `day` 1~4)에서만 구합니다(코드 기준, 공유 데이터 재생성 전까지 기존 `meta.json`은 옛 Train 9/1~6 적합) |
 | 그룹 | 패턴 파일의 블록 하나가 그룹 하나입니다. Train에 거래가 없는 그룹은 '처음 보는 그룹'입니다. 그룹 정보는 **평가와 손실 가중에만** 쓰고 특성에는 넣지 않습니다 |
 | 버전 | `data_version = <dataset>-<원본 해시 8>-<설정 해시 8>`. 현재 값은 `HI-Small-892825fe-bdbf752d`입니다. `configs/data.yaml` 숫자를 바꾸면 버전도 바뀝니다 |
 
