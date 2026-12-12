@@ -1,0 +1,19 @@
+{
+ "run_id": "wk1212-070-B1-lgbm-s42",
+ "bank_id": "070",
+ "scenario": "B1",
+ "model_id": "E1-LightGBM",
+ "data_version": "HI-Small-070A-wk1212-a829d83f",
+ "split_version": "common_v1",
+ "model_version": "E7-b1_s42",
+ "feature_set": "tx+history+relation+b1",
+ "seeds": [
+  42
+ ],
+ "training_scope": "bank_plus_shared_stats",
+ "evaluation_scope": "bank_involved",
+ "status": "preliminary",
+ "notes": "주말 임시 데이터로 낸 예비 결과. 공식 전처리 · 모델이 아님. 공유 통계 1개(수취 계좌의 최근 24시간 송금 계좌 수) 추가. A와 차이를 확인하지 못함.",
+ "candidate_count": 99452,
+ "created_at": "2026-12-12T13:18:39+09:00"
+}

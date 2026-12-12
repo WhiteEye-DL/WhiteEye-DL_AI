@@ -5,11 +5,18 @@
 | 파일 | 내용 |
 |---|---|
 | `fixtures/` | A 예비 · A 미실행 · B1 미실행 · C-ref 참고, 네 묶음 |
+| `prelim_070/` | **실제 예비 결과**(12/12, LightGBM 시드 42, 9/7~8, A와 B1). 아래 주의 참고 |
 | `schemas/` | 공통 명세 저장소 `docs/common-spec`의 사본(기준은 명세 저장소) |
 | `contract_check.py` | 묶음 검사: `python docs/result_contract/contract_check.py docs/result_contract/fixtures` |
 | `export_results.py` | `(tx_id, score)`에서 결과 3종을 만드는 코드 |
 | `be_tests/` | BE 070 빌드가 지켜야 할 조건 테스트(BE `tests/`에 복사해 사용) |
 | `handoff_이성진.md` · `handoff_김성진.md` | 할 일과 주의점 |
+
+## `prelim_070/`을 쓸 때
+
+- 공식 전처리 · 모델이 확정되기 전의 값이라 화면에 **「예비」**를 붙인다. 공식 결과가 오면 폴더만 바꾼다.
+- 하루 500건 기준 적중은 A 3건, B1 0건(양성 133건)이지만 무작위로 골라도 0~4건이 나온다. **A가 B1보다 낫다거나 공유 통계가 해롭다고 쓰지 않는다.** 시드 3개를 함께 보아도 둘의 차이를 확인하지 못했다.
+- 정답 라벨은 들어 있지 않다. `case_comparison`은 A · B1의 시드별 상위 500건을 합친 같은 거래 3,437건이다.
 
 ## BE 070 빌드 입력 만들기
 
