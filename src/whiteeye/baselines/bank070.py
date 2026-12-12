@@ -17,6 +17,7 @@ CUM_COLS = ["src_out_cnt", "src_out_amt_sum", "src_out_cnt_10080m", "src_in_cnt"
             "dst_in_cnt_10080m", "dst_out_uniq", "dst_in_uniq", "dst_any_cnt", "dst_age", "pair_cnt", "pair_rev_cnt"]
 TIME_COLS = ["hour", "weekday"]
 FORMAT_COLS = ["payment_format_code"]
+N_JOBS = 3          # 다른 작업과 CPU 를 나눠 쓴다. deterministic + row-wise 라 스레드 수가 바뀌어도 같은 결과
 
 
 def src_identity_cols(cols) -> list[str]:
@@ -49,7 +50,7 @@ def train_lgbm(Xtr, ytr, Xho, yho, seed: int, names=None, scale_pos_weight=None,
         p["scale_pos_weight"] = float(scale_pos_weight)
     if not repo_stop:
         p["metric"] = "average_precision"
-    m = lgb.LGBMClassifier(n_estimators=n, random_state=seed, verbose=-1, n_jobs=8, **p)
+    m = lgb.LGBMClassifier(n_estimators=n, random_state=seed, verbose=-1, n_jobs=N_JOBS, deterministic=True, force_row_wise=True, **p)
     m.fit(Xtr, ytr, eval_set=[(Xho, yho)], eval_metric="average_precision" if repo_stop else None,
           callbacks=[lgb.early_stopping(es, verbose=False)], feature_name=list(names) if names is not None else "auto",
           categorical_feature=categorical if categorical else "auto")

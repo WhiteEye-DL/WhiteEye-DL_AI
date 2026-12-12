@@ -162,7 +162,7 @@ def run_lodo(D: Data, out: Path):
         for d in (1, 2, 3, 4, 5):
             te, tr = np.flatnonzero(D.day == d), np.flatnonzero((D.day <= 4) & (D.day != d))
             for sd in SEEDS:
-                m = lgb.LGBMClassifier(n_estimators=LODO_ITER, random_state=sd, verbose=-1, n_jobs=8, **p).fit(D.X[np.ix_(tr, idx)], D.y[tr])
+                m = lgb.LGBMClassifier(n_estimators=LODO_ITER, random_state=sd, verbose=-1, n_jobs=T.N_JOBS, deterministic=True, force_row_wise=True, **p).fit(D.X[np.ix_(tr, idx)], D.y[tr])
                 s = m.predict(D.X[np.ix_(te, idx)], raw_score=True)
                 sel = selected_mask(s, D.tx[te], np.full(len(te), d), 500, "daily")
                 rows.append({"feature_set": fs, "held_out_day": d, "seed": sd, "n": len(te), "pos": int(D.y[te].sum()),
