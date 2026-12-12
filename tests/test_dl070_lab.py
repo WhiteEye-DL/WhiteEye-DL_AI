@@ -121,3 +121,24 @@ def test_gaussian_and_gan_snapshots():
         torch.manual_seed(0)
         out.append(A.wgan_gp(P, 10, torch.Generator().manual_seed(2), cfg, log=lambda *_: None, snaps=snaps)[0])
     assert torch.equal(*out) and snaps[3].shape == (10, 5) and not torch.equal(snaps[3], snaps[6])
+
+
+def test_random_position_test_is_calibrated_and_finds_signal():
+    import importlib.util
+    from pathlib import Path
+
+    from sklearn.metrics import average_precision_score
+    f = Path(__file__).resolve().parents[1] / "scripts/bank070/random_lab.py"
+    spec = importlib.util.spec_from_file_location("random_lab", f)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    rng = np.random.default_rng(0)
+    y = {3: (rng.random(800) < .03).astype(int), 4: (rng.random(600) < .03).astype(int)}
+    rank = lambda s: np.argsort(np.argsort(-s, 1), 1) + 1  # noqa: E731
+    s = rng.random((1, 800))
+    assert abs(m.ap_from_rank(rank(s)[:, y[3] == 1])[0] - average_precision_score(y[3], s[0])) < 1e-12
+    R = {("잡음", d): rank(rng.random((3, len(v)))) for d, v in y.items()}
+    R |= {("신호", d): rank(rng.random((3, len(v))) + .5 * v) for d, v in y.items()}
+    obs, null = m.test(R, y, 500, rng)                      # 이름 순서: 신호, 잡음
+    assert (null[0] >= obs[0]).mean() < .01 and (null[1] >= obs[1]).mean() > .01
+    assert abs(null.mean() - .04) < .02                     # 무작위 AP 는 기본율 근처
