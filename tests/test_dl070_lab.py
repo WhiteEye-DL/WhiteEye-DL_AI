@@ -106,3 +106,18 @@ def test_fold_matrix_drop_and_xform():
         assert np.allclose(L.fold_matrix(E, "tx", (1, 2), (), x)[day < 5], M[day < 5])      # 검증일 값이 학습일 변환을 바꾸지 않는다
     with pytest.raises(KeyError):
         L.fold_matrix(D, "tx", (1, 2), ("없는열",))
+
+
+def test_gaussian_and_gan_snapshots():
+    """가우스 대조가 평균 · 공분산을 맞추는지, 중간 표본 저장이 GAN 결과를 바꾸지 않는지."""
+    from whiteeye.dl070 import augment as A
+    torch.manual_seed(0)
+    P = torch.randn(40, 5) @ torch.randn(5, 5) + 3
+    Q = A.gaussian(P, 200_000, torch.Generator().manual_seed(1))
+    assert torch.allclose(Q.mean(0), P.mean(0), atol=0.05) and torch.allclose(torch.cov(Q.T), torch.cov(P.T), atol=0.15)
+    cfg = dict(noise=4, hidden=8, steps=6, critic_steps=2, lr=1e-3, gp=10.0, batch=16)
+    out = []
+    for snaps in (None, {3: None, 6: None}):
+        torch.manual_seed(0)
+        out.append(A.wgan_gp(P, 10, torch.Generator().manual_seed(2), cfg, log=lambda *_: None, snaps=snaps)[0])
+    assert torch.equal(*out) and snaps[3].shape == (10, 5) and not torch.equal(snaps[3], snaps[6])

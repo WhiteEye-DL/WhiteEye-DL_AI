@@ -30,8 +30,9 @@ def interpolate(P, n_new: int, gen, knn: int = 5):
     return P[i] + u * (P[j] - P[i])
 
 
-def wgan_gp(P, n_new: int, gen, cfg: dict, log=print):
-    """작은 WGAN-GP. 정해진 횟수만 학습하고 내부 검증을 보지 않는다."""
+def wgan_gp(P, n_new: int, gen, cfg: dict, log=print, snaps=None):
+    """작은 WGAN-GP. 정해진 횟수만 학습하고 내부 검증을 보지 않는다.
+    snaps: {횟수: None} 을 주면 그 횟수의 표본을 따로 채운다(난수 흐름은 건드리지 않음)."""
     dev, d, z, h, bs = P.device, P.shape[1], cfg["noise"], cfg["hidden"], cfg["batch"]
 
     def mlp(i, o):
@@ -60,11 +61,21 @@ def wgan_gp(P, n_new: int, gen, cfg: dict, log=print):
         og.zero_grad(set_to_none=True)
         lg.backward()
         og.step()
+        if snaps is not None and s + 1 in snaps:
+            with torch.no_grad():
+                snaps[s + 1] = G(torch.randn(n_new, z, generator=torch.Generator().manual_seed(s)).to(dev))
         if s % 200 == 0 or s == cfg["steps"] - 1:
             hist.append({"step": s, "wasserstein": float(w.detach()), "critic_loss": float(lc.detach())})
     log(f"    GAN {cfg['steps']}회: 추정 거리 {hist[0]['wasserstein']:.3f} → {hist[-1]['wasserstein']:.3f}")
     with torch.no_grad():
         return G(noise(n_new)), hist
+
+
+def gaussian(P, n_new: int, gen):
+    """대조: 양성의 평균 · 공분산만 맞춘 정규 표본. GAN 이 이것보다 나아야 분포를 배웠다고 말할 수 있다."""
+    m = P.mean(0)
+    _, S, V = torch.linalg.svd((P - m).double() / max(len(P) - 1, 1) ** 0.5, full_matrices=False)
+    return m + ((torch.randn(n_new, len(S), generator=gen).to(P.device).double() * S) @ V).to(P.dtype)
 
 
 def diagnostics(P, A) -> dict:

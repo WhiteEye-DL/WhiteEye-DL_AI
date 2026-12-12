@@ -259,8 +259,8 @@ def run_lgbm(D: Bank070, c: dict, y, tr, va, seed: int):
     return m.predict(D.X[np.ix_(va, ix)], raw_score=True), m.predict(D.X[np.ix_(tr, ix)], raw_score=True), hist
 
 
-def run_fold(D: Bank070, cfg: dict, val_day: int, seed: int, dev, nbr_cache: dict | None = None, diag: bool = False):
-    """한 겹 학습. 반환: 요약, 검증일 점수(마지막 구간 평균 로짓)."""
+def run_fold(D: Bank070, cfg: dict, val_day: int, seed: int, dev, nbr_cache: dict | None = None, diag: bool = False, hook=None):
+    """한 겹 학습. 반환: 요약, 검증일 점수(마지막 구간 평균 로짓). hook(model, F, Xt) 은 학습이 끝난 모델을 넘겨받는다."""
     c = {**BASE, **cfg}
     bad = set(cfg) - set(BASE)
     if bad:
@@ -352,4 +352,7 @@ def run_fold(D: Bank070, cfg: dict, val_day: int, seed: int, dev, nbr_cache: dic
                 keep.append(s)
         if step >= c["steps"]:
             break
+    if hook is not None:
+        model.eval()
+        hook(model, F, Xt)
     return result(np.mean(keep, 0), predict(tr), hist, sum(p.numel() for p in model.parameters()))

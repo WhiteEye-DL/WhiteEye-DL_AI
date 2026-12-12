@@ -13,3 +13,6 @@ E10_공식설정: [[r5_old_pw6, r0_old], [r6_old_lr6e3, r0_old], [g3_gine_pw6_lr
 E11_간선이력: [[e1_gine_hist, g0_gine], [e2_nbr_hist, n3_both]]
 E12_입력이동: [[x1_noweek, mlp_full], [x2_nodrift, mlp_full], [x3_clip, mlp_full], [x4_quant, mlp_full], [x5_noweek_quant, mlp_full], [x6_old_noweek, r0_old], [x7_tx_noweek, mlp_tx], [x8_gine_noweek, g0_gine], [lgbm_noweek, lgbm_full], [lgbm_tx_noweek, lgbm_tx]]
 E12b_남은차이: [[x1_noweek, lgbm_noweek], [x5_noweek_quant, lgbm_noweek], [x6_old_noweek, lgbm_noweek]]
+E13a_무증강: [[aug_replicate, aug_none], [aug_weighted, aug_none], [aug_interpolate, aug_none], [aug_gan2k, aug_none], [aug_gan6k, aug_none]]
+E13b_생성품질: [[aug_gan2k, aug_replicate], [aug_gan6k, aug_replicate], [aug_gan2k, aug_gauss], [aug_gan6k, aug_gauss]]
+E13c_대조: [[aug_real_neg, aug_none]]
