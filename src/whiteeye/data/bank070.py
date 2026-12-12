@@ -50,9 +50,9 @@ def load_bank_raw(csv_path: Path, bank: str, last_day: int = LAST_DAY) -> pl.Dat
     bank = check_bank_id(bank)
     end = DAY0 + dt.timedelta(days=last_day + 1)
     lf = (scan_trans(csv_path).drop("from_bank_id", "to_bank_id")
-          .filter((pl.col("from_bank") == bank) | (pl.col("to_bank") == bank))
-          .filter(pl.col("timestamp") < end))
-    return add_time(lf.collect(engine="streaming")).sort("tx_id")
+          .filter((pl.col("from_bank") == bank) | (pl.col("to_bank") == bank)))
+    # 시각 조건은 읽은 뒤에 건다: polars 1.35(Colab)는 문자열 → 시각 변환 전으로 조건을 내려 오류가 난다
+    return add_time(lf.collect(engine="streaming").filter(pl.col("timestamp") < end)).sort("tx_id")
 
 
 def add_time(df: pl.DataFrame) -> pl.DataFrame:
@@ -63,10 +63,10 @@ def add_time(df: pl.DataFrame) -> pl.DataFrame:
 def fit_fx_all_banks(csv_path: Path, fit_days: tuple[int, int] = FIT_DAYS) -> pl.DataFrame:
     """전체 은행 · 학습일 교차통화 거래에서 통화별 USD 환산 상수(모듈 설명의 환율 항목)."""
     lo, hi = DAY0 + dt.timedelta(days=fit_days[0]), DAY0 + dt.timedelta(days=fit_days[1] + 1)
-    x = (scan_trans(csv_path).filter((pl.col("timestamp") >= lo) & (pl.col("timestamp") < hi))
-         .filter(pl.col("payment_currency") != pl.col("receiving_currency"))
-         .select("payment_currency", "receiving_currency", "amount_paid", "amount_received").collect(engine="streaming"))
-    return estimate_usd_rates(x)
+    cols = ["payment_currency", "receiving_currency", "amount_paid", "amount_received"]
+    x = (scan_trans(csv_path).filter(pl.col("payment_currency") != pl.col("receiving_currency"))
+         .select("timestamp", *cols).collect(engine="streaming"))
+    return estimate_usd_rates(x.filter((pl.col("timestamp") >= lo) & (pl.col("timestamp") < hi)).select(cols))
 
 
 def fit_vocab(tx: pl.DataFrame, fit_days: tuple[int, int] = FIT_DAYS) -> dict[str, list[str]]:
