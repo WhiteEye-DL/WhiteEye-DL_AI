@@ -37,6 +37,17 @@ def jobs_of(cfg, a):
             yield g, n, {**cfg.get("defaults", {}), **base, **sp}
 
 
+LATER = ("edge",)        # 실험 도중에 추가한 설정. 기본값이면 이 설정이 없던 때의 지문도 같은 실행으로 본다
+
+
+def signatures(c, seed, day, data_version):
+    full = {**L.BASE, **c}
+    out = [full]
+    if all(full[k] == L.BASE[k] for k in LATER):
+        out.append({k: v for k, v in full.items() if k not in LATER})
+    return [sha256_obj({"c": x, "seed": seed, "day": day, "data": data_version})[:12] for x in out]
+
+
 def summarize(root: Path, bank: str, out: Path):
     rows = [json.loads(p.read_text("utf-8")) for p in root.glob("*/s*_d*.json")]
     if not rows:
@@ -80,9 +91,9 @@ def main(argv=None) -> int:
         new = 0
         for g, n, c, s, f in ([] if a.summary else todo):
             fp = root / n / f"s{s}_d{f}.json"
-            sig = sha256_obj({"c": {**L.BASE, **c}, "seed": s, "day": f, "data": D.data_version})[:12]
+            sig, *old = signatures(c, s, f, D.data_version)
             if fp.exists():
-                if json.loads(fp.read_text("utf-8"))["signature"] != sig:
+                if json.loads(fp.read_text("utf-8"))["signature"] not in (sig, *old):
                     raise SystemExit(f"{fp}: 다른 설정의 결과가 이미 있음. 이름을 바꾸세요")
                 continue
             try:
