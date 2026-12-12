@@ -106,3 +106,15 @@ def test_b1_feature_matches_bruteforce_and_future_cut():
     assert a.equals(got.head(a.height))
     assert bv.check_b1_features(got, tgt["tx_id"]) == []
     _ = dt
+
+
+def test_seed_average_rank_does_not_use_tx_order_for_ties():
+    import importlib.util
+    from pathlib import Path
+    p = Path(__file__).resolve().parents[1] / "scripts/bank070/eval_tabular.py"
+    spec = importlib.util.spec_from_file_location("eval_tabular", p)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    day = np.array([6, 6, 6, 6, 7, 7])
+    r = m.day_rank(np.array([0.5, 0.5, 0.9, 0.1, 0.3, 0.3]), day)
+    assert r.tolist() == [0.625, 0.625, 1.0, 0.25, 0.75, 0.75]      # 동점은 같은 값, 최고는 1

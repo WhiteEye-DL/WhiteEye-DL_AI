@@ -209,7 +209,7 @@ def run_base(D: Data, name, out):
         k = fmt if name == "B02-format" else D.col("hour")
         s = T.rate_table(k[D.tr], ytr, k)
         det["train_rate"] = {str(int(v)): [int((k[D.tr] == v).sum()), int(ytr[k[D.tr] == v].sum())] for v in np.unique(k[D.tr])}
-        det["note"] = "점수 종류가 적어 동점이 많다. 상위 K 는 tx_id 순(그날 이른 거래)으로 잘린다"
+        det["note"] = "점수 종류가 적어 동점이 많다. 상위 K 를 tx_id 순으로 자르면 적중이 부풀 수 있다(원본 줄 순서에 정답 정보가 있음)"
     elif name in ("B04-srcfreq", "B05-dstfreq"):
         c = "src_out_cnt_1440m" if name == "B04-srcfreq" else "dst_in_cnt"
         v = np.nan_to_num(D.col(c), nan=0.0)

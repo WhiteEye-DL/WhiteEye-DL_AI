@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 import polars as pl
-from scipy.stats import binomtest, norm, spearmanr
+from scipy.stats import binomtest, norm, rankdata, spearmanr
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -41,13 +41,16 @@ def holm(p):
     return out
 
 
-def day_rank(s, day, tie):
-    """날짜 안 백분위 순위(1 = 최고). 시드 평균 점수를 만들 때 쓴다."""
+def day_rank(s, day):
+    """날짜 안 백분위 순위(1 = 최고, 동점은 평균 순위). 시드 평균 점수를 만들 때 쓴다.
+
+    동점을 tx_id 로 나누면 원본 줄 순서에 있는 정답 정보가 순위에 섞인다.
+    12/12 첫 채점표의 seed_avg_rank_ap 는 tx_id 로 나눈 값이다(012 기준 C06 0.510 → 0.485, C12 0.148 → 0.113, T01 0.084 → 0.078).
+    """
     r = np.empty(len(s))
     for d in np.unique(day):
         i = np.flatnonzero(day == d)
-        o = i[np.lexsort((tie[i], -s[i]))]
-        r[o] = 1 - np.arange(len(i)) / len(i)
+        r[i] = 1 - (rankdata(-s[i]) - 1) / len(i)
     return r
 
 
@@ -177,7 +180,7 @@ def main():
     P_b = W.astype(np.float32) @ y.astype(np.float32)
     print(f"부트스트랩 {len(B)}개 점수 {time.time() - t0:.0f}s", flush=True)
     cover = np.mean([np.quantile(B[k][:, 0], .025) <= p / n <= np.quantile(B[k][:, 0], .975) for k in rs])
-    ens = {e: (np.mean([day_rank(S[k], day, tx) for k in ks], axis=0) if len(ks) > 1 else S[ks[0]]) for e, ks in exps.items() if e != "C08-perm"}
+    ens = {e: (np.mean([day_rank(S[k], day) for k in ks], axis=0) if len(ks) > 1 else S[ks[0]]) for e, ks in exps.items() if e != "C08-perm"}
     sel = {e: selected_mask(s, tx, day, K, "daily") & (y == 1) for e, s in ens.items()}
     summ = []
     for e, ks in exps.items():
