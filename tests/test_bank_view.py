@@ -211,6 +211,24 @@ def test_tie_break_is_tx_id_ascending_regardless_of_file_order():
     assert [r["n_tp"] for r in rows] == [1, 1, 2]                      # 날마다 가장 작은 tx_id(4 · 7, 둘 다 양성)
 
 
+def test_tie_report_and_warning_when_hits_depend_on_tx_order():
+    # 앞줄에 양성이 몰린 하루 10건 · 점수가 모두 같음: 공식 규칙은 2건, 무작위 동점은 2 × 2/10 = 0.4건
+    y, t = np.array([1, 1] + [0] * 8), np.arange(10)
+    r = bv.tie_report(y, np.zeros(10), t, np.full(10, 6), 2)
+    assert r == [{"day": 6, "k": 2, "n_tied_at_cut": 10, "n_tied_selected": 2, "hits": 2, "hits_random_tie": pytest.approx(0.4)}]
+    # 경계 위는 확정, 경계 동점만 나눠 센다. K 가 후보보다 크면 모두 조사
+    r = bv.tie_report(np.array([1, 1, 0, 0]), np.array([0.9, 0.5, 0.5, 0.1]), np.arange(4), np.full(4, 6), 2)[0]
+    assert (r["hits"], r["n_tied_at_cut"], r["hits_random_tie"]) == (2, 2, pytest.approx(1.5))
+    assert bv.tie_report(y, np.zeros(10), t, np.full(10, 6), 50)[0]["hits_random_tie"] == pytest.approx(2)
+    with pytest.warns(UserWarning, match="거래번호 순서"):
+        _ev(scores_for([8, 7, 6, 5, 4], [0.5] * 5))
+
+
+def test_no_tie_warning_when_scores_are_distinct(recwarn):
+    _ev()
+    assert not [w for w in recwarn if "거래번호 순서" in str(w.message)]
+
+
 def test_day_without_candidates_is_reported_not_dropped():
     c = bv.bank_candidates(RAW, "070").filter(pl.col("day") != 7)
     rows = _ev(scores_for([4, 5, 6], [0.9, 0.8, 0.1]), c)

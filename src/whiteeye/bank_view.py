@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import math
 import re
+import warnings
 from dataclasses import dataclass
 from datetime import date
 
@@ -195,6 +196,28 @@ def check_b1_features(b1: pl.DataFrame, a_tx: pl.Series | list, col: str = "b1_r
 
 
 # ---------------------------------------------------------------------------- 평가
+def tie_report(y, score, tie, day, k: int) -> list[dict]:
+    """날짜별로 상위 K 경계에 같은 점수가 몇 건 걸렸고, 적중이 동점 순서에 얼마나 기대는지 잰다.
+
+    원본 줄 순서(tx_id)는 정답과 무관하지 않다: HI-Small 은 하루 거래의 앞쪽 10% 줄에 그날 양성의 절반 이상이 있다(9/6 · 9/7).
+    그래서 점수 종류가 적은 모델 · 규칙은 동점을 tx_id 순으로 자르는 공식 규칙만으로 적중이 부풀 수 있다.
+    hits = 공식 규칙의 적중, hits_random_tie = 경계 동점을 무작위로 골랐을 때의 기대 적중.
+    """
+    y, score, tie, day = (np.asarray(a) for a in (y, score, tie, day))
+    out = []
+    for d in np.unique(day):
+        m = day == d
+        yd, sd = y[m].astype(bool), score[m].astype(float)
+        kk = min(int(k), len(yd))
+        order = np.lexsort((tie[m], -sd))
+        cut = sd[order[kk - 1]]
+        above, at = sd > cut, sd == cut
+        out.append({"day": int(d), "k": int(k), "n_tied_at_cut": int(at.sum()), "n_tied_selected": int(kk - above.sum()),
+                    "hits": int(yd[order[:kk]].sum()),
+                    "hits_random_tie": float(yd[above].sum() + yd[at].sum() * (kk - above.sum()) / at.sum())})
+    return out
+
+
 def evaluate_bank(cand: pl.DataFrame, scores: pl.DataFrame, *, bank: str, scenario: str, model_id: str,
                   run_id: str, status: str = "preliminary", ks=(500,), eval_days=(6, 7),
                   pattern_col: str | None = None) -> list[dict]:
@@ -205,6 +228,7 @@ def evaluate_bank(cand: pl.DataFrame, scores: pl.DataFrame, *, bank: str, scenar
     - 패턴 수는 pattern_col 이 있을 때만 센다(정수 그룹 ID 는 공통 평가기처럼 0 이상만). 패턴이 없으면 0 → 발견률 N/A.
     - 점수 파일이 후보를 정확히 덮지 않으면 ValueError(다른 후보로 잰 수치를 만들지 않음).
     - C-ref 는 status='reference' 로만, 미실행은 not_run_rows 로 만든다.
+    - 상위 K 경계의 동점 때문에 적중이 1건 이상 달라질 수 있으면 경고한다(값과 공식 동점 규칙은 그대로, 자세히는 tie_report).
     - 내부 검증(eval_days=(5,))도 같은 정의로 잴 수 있지만 모델 선택용이다. 공유 결과 파일(validate_results)에는 넣지 않는다.
     """
     check_bank_id(bank)
@@ -235,6 +259,11 @@ def evaluate_bank(cand: pl.DataFrame, scores: pl.DataFrame, *, bank: str, scenar
     rows = []
     for k in ks:
         sel = selected_mask(s, tie, day, int(k), "daily")
+        ties = tie_report(y, s, tie, day, int(k))
+        got, exp = sum(t["hits"] for t in ties), sum(t["hits_random_tie"] for t in ties)
+        if abs(got - exp) >= 1:
+            warnings.warn(f"{model_id} K={k}: 같은 점수가 많아 적중이 거래번호 순서에 좌우됨 — 공식 규칙 {got}건, "
+                          f"동점을 무작위로 고르면 평균 {exp:.1f}건. 두 값을 함께 적으세요.", stacklevel=2)
         for d in [*sorted(set(int(x) for x in eval_days)), "all"]:
             m = np.ones(len(y), bool) if d == "all" else day == d
             r = at_k(y[m], sel[m])
