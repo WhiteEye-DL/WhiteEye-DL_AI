@@ -8,10 +8,10 @@
 ```bash
 python scripts/bank070/make_be_input.py --raw <HI-Small_Trans.csv> --out outputs/be_input_070_demo --demo-score amount
 python -m whiteeye_be.prepare_model_sample --source <위에서 만든 폴더> --out data/inputs_070
-WHITEEYE_K=500 python -m whiteeye_be.build --inputs data/inputs_070 --out data/serve_070
+WHITEEYE_K=500 python -m whiteeye_be.build --inputs data/inputs_070 --out data/serve_070 --view-bank 070
 ```
 
-PowerShell에서는 마지막 줄을 `$env:WHITEEYE_K=500; python -m whiteeye_be.build --inputs data/inputs_070 --out data/serve_070`로 바꿔 주세요. 거래는 이미 070 관여분(9/1~9/8)만 들어 있고 `amount_usd`와 070 안 순위도 채워져 있어, 아래 1~4번은 이 파일로 해결됩니다. 정상이면 거래 371,380건, 점수 하루 49,726건, 하루 목록 500건이 나옵니다(빌드 약 2분). `--out` 폴더가 이미 있으면 멈추니 새 이름을 써 주세요. **점수는 금액 큰 순서일 뿐 모델 결과가 아니니** 캡처나 발표에 쓰지 말아 주세요. 모델 점수가 나오면 같은 스크립트에 `--scores`로 넣어 폴더만 바꾸면 됩니다. ③ · ⑤는 아직 `false`로 나오므로(상위 100건 × 2일 모두) 아래 5번은 그대로 남아 있습니다.
+PowerShell에서는 마지막 줄을 `$env:WHITEEYE_K=500; python -m whiteeye_be.build --inputs data/inputs_070 --out data/serve_070 --view-bank 070`로 바꿔 주세요. 거래는 이미 070 관여분(9/1~9/8)만 들어 있고 `amount_usd`와 070 안 순위도 채워져 있어, 아래 1~4번은 이 파일로 해결됩니다. 정상이면 거래 371,380건, 점수 하루 49,726건, 하루 목록 500건이 나옵니다(빌드 약 2분). `--out` 폴더가 이미 있으면 멈추니 새 이름을 써 주세요. **점수는 금액 큰 순서일 뿐 모델 결과가 아니니** 캡처나 발표에 쓰지 말아 주세요. 모델 점수가 나오면 같은 스크립트에 `--scores`로 넣어 폴더만 바꾸면 됩니다. `--view-bank 070`은 BE PR #30부터 있는 옵션입니다. 빠뜨리면 경고 없이 빌드되지만 ③ · ⑤가 판단 불가(`null`)가 아니라 `false`로 나오니 꼭 넣어 주세요. 넣으면 상위 500건 × 2일 모두 ③ `false`, ⑤ `null`입니다(12/12 확인).
 
 ## 바로 할 일 (순서대로)
 1. **거래를 가장 먼저 거르기.** `build()`에 들어가는 거래(raw)를 원본 은행 문자열 `"070"`(`from_bank`·`to_bank`)로 자르면 관련 거래 · 기준 · CaseFacts · 마감 · 묶음이 모두 070 시야가 됩니다. 점수 파일만 자르면 근거에 타행 거래가 그대로 나옵니다(테스트 A2).
