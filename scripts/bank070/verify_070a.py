@@ -235,7 +235,9 @@ def direct_check(F, rates, n=60):
                 bad.append([r["tx_id"], c, v, g]); continue
             if v is None:
                 continue
-            e = abs(v - g) / max(1.0, abs(v)); worst = max(worst, e)
+            # 24시간 금액은 float32 누적합의 차(공통 정의)라 오차가 누적합 크기에 비례한다 → 누적합 기준으로 잰다
+            ref = abs(exp[c.replace("_amt_1440m", "_amt_sum")] or 0) if c.endswith("_amt_1440m") else 0.0
+            e = abs(v - g) / max(1.0, abs(v), ref); worst = max(worst, e)
             if e > 2e-4:
                 bad.append([r["tx_id"], c, v, g])
     rec(f"무작위 거래 {S.height}건 원본 직접 계산 대조(PageRank 2열 제외)", not bad,
