@@ -77,6 +77,8 @@ def gnn_config(cfg: dict, spec: dict) -> tuple[dict, dict]:
     g = {k: v for k, v in cfg["gnn"].items() if k not in ("gat", "pna", "note")}
     if m == "gine":
         return {k: v for k, v in spec.items() if k != "model"}, g
+    if m == "gine_mean":
+        return spec, g
     key = {"gat_pyg": "gat", "pna_pyg": "pna"}[m]
     return spec, {**g, key: cfg["gnn"][key], "note": cfg["gnn"]["note"]}
 

@@ -49,8 +49,8 @@ def random_ap(n: int, p: int, reps: int = 2000, seed: int = 0) -> tuple[float, f
 
 def perm_reference(name: str, have: set) -> str | None:
     """같은 모델군의 순열 실행 이름. 입력 · 통제가 다른 실행도 같은 모델의 순열 실행을 기준으로 쓴다(perm_ref 에 이름을 남김)."""
-    fam = next((f for f in ("resmlp", "gine", "gat_pyg", "pna_pyg") if name.startswith(f)), None)
-    hit = sorted(h for h in have if fam and h.startswith(fam) and h.endswith("__permlabel"))
+    fam = next((f for f in ("resmlp", "gine_mean", "gine", "gat_pyg", "pna_pyg") if name.startswith(f)), None)
+    hit = sorted(h for h in have if fam and h.startswith((f"{fam}_full", f"{fam}_tx")) and h.endswith("__permlabel"))
     return hit[0] if hit and not any(t in name for t in ("__inject", "__relinj")) else None
 
 

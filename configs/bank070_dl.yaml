@@ -95,6 +95,13 @@ stages:
     gine_tx__noedge: {kind: gnn, model: gine, features: tx, control: noedge}
     gine_full__noedge: {kind: gnn, model: gine, features: tx_hist_rel, control: noedge}
 
+  gine_mean:   # 012 9/6 에서 gine_full(0.495)이 nomsg(0.747)보다 낮은 이유 확인용. gine 에서 이웃 합 → 평균 한 가지만 바꿈(초기값 같음)
+               # nomsg 는 gine_full__nomsg 와 계산이 같으므로 따로 돌리지 않는다
+    gine_mean_full: {kind: gnn, model: gine_mean, features: tx_hist_rel}
+    gine_mean_tx: {kind: gnn, model: gine_mean, features: tx}
+    gine_mean_full__nodeperm_daily: {kind: gnn, model: gine_mean, features: tx_hist_rel, control: nodeperm_daily}
+    gine_mean_full__permlabel: {kind: gnn, model: gine_mean, features: tx_hist_rel, permute_labels: true}
+
   control_pyg:
     gat_pyg_tx__nomsg: {kind: gnn, model: gat_pyg, features: tx, control: nomsg}
     gat_pyg_full__nomsg: {kind: gnn, model: gat_pyg, features: tx_hist_rel, control: nomsg}

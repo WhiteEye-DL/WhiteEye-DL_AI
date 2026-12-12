@@ -8,11 +8,12 @@ from __future__ import annotations
 import torch
 from torch import nn
 from torch_geometric.nn import GATv2Conv, PNAConv
+from torch_geometric.nn.aggr import MeanAggregation
 from torch_geometric.utils import scatter
 
 from ..models.snapshot_gnn import EdgeGNN
 
-MODELS = ("gine", "gat_pyg", "pna_pyg")
+MODELS = ("gine", "gine_mean", "gat_pyg", "pna_pyg")
 
 
 def degree_hist(index, n_nodes: int) -> torch.Tensor:
@@ -48,6 +49,12 @@ def build_gnn(kind: str, edge_dim: int, target_dim: int, cfg: dict, train_graph=
     h, L = cfg["hidden"], cfg["layers"]
     m = (GATEdgeInit if kind == "gat_pyg" else EdgeGNN)(edge_dim, target_dim, h, L)
     if kind == "gine":
+        return m
+    if kind == "gine_mean":
+        # gine 과 같은 초기값에서 이웃 합만 평균으로 바꾼다(한 가지 변경). 날짜가 갈수록 과거 간선이 쌓여 합의 크기가 커지는 영향을 없앤다.
+        # 대신 이웃 수(차수) 정보는 사라진다
+        for c in (*m.fwd, *m.rev):
+            c.aggr, c.aggr_module = "mean", MeanAggregation()
         return m
     if kind == "gat_pyg":
         k = cfg["gat"]["heads"]
