@@ -30,14 +30,13 @@ def load(csv):
     t = pl.col("ts").str.strptime(pl.Datetime("us"), "%Y/%m/%d %H:%M")
     df = df.with_row_index("tx_id").with_columns(
         ((t - pl.datetime(2022, 9, 1)).dt.total_minutes()).cast(pl.Int64).alias("t"),
-        (pl.col("fb") + ":" + pl.col("fa")).cast(pl.Categorical).to_physical().alias("_s"),
         pl.col("recv").cast(pl.Float64), pl.col("paid").cast(pl.Float64), pl.col("y").cast(pl.Int8),
         *[pl.col(c).cast(pl.Categorical) for c in CATS])
     keys = pl.concat([df.select((pl.col("fb") + ":" + pl.col("fa")).alias("k")), df.select((pl.col("tb") + ":" + pl.col("ta")).alias("k"))])["k"].unique().sort()
     m = pl.DataFrame({"k": keys, "i": np.arange(len(keys), dtype=np.int64)})
     df = (df.with_columns((pl.col("fb") + ":" + pl.col("fa")).alias("ks"), (pl.col("tb") + ":" + pl.col("ta")).alias("kd"))
           .join(m.rename({"k": "ks", "i": "src"}), on="ks", how="left").join(m.rename({"k": "kd", "i": "dst"}), on="kd", how="left")
-          .drop("ks", "kd", "_s", "ts").with_columns((pl.col("t") // DAY).alias("day")).sort("tx_id"))
+          .drop("ks", "kd", "ts").with_columns((pl.col("t") // DAY).alias("day")).sort("tx_id"))
     return df
 
 
