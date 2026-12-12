@@ -74,9 +74,9 @@ stages:
     gat_pyg_tx__relinj5_rewire: {kind: gnn, model: gat_pyg, features: tx, control: rewire, relational_task: {pos_multiple: 5}, seeds: [42]}
     pna_pyg_tx__relinj5_rewire: {kind: gnn, model: pna_pyg, features: tx, control: rewire, relational_task: {pos_multiple: 5}, seeds: [42]}
     # 실제 양성과 같은 건수(희소함까지 같음)
-    gine_tx__relinj1: {kind: gnn, model: gine, features: tx, relational_task: {pos_multiple: 1}, seeds: [42]}
-    gat_pyg_tx__relinj1: {kind: gnn, model: gat_pyg, features: tx, relational_task: {pos_multiple: 1}, seeds: [42]}
-    pna_pyg_tx__relinj1: {kind: gnn, model: pna_pyg, features: tx, relational_task: {pos_multiple: 1}, seeds: [42]}
+    gine_tx__relinj1: {kind: gnn, model: gine, features: tx, relational_task: {pos_multiple: 1}, seeds: [42, 43, 44]}
+    gat_pyg_tx__relinj1: {kind: gnn, model: gat_pyg, features: tx, relational_task: {pos_multiple: 1}, seeds: [42, 43, 44]}
+    pna_pyg_tx__relinj1: {kind: gnn, model: pna_pyg, features: tx, relational_task: {pos_multiple: 1}, seeds: [42, 43, 44]}
 
   control:   # 위 모델에서 한 가지만 바꿈. 관계 효과는 같은 모델의 원래 실행 - nomsg 로 본다
     # nomsg          메시지 차단(노드 상수 + 대상 특성만)
