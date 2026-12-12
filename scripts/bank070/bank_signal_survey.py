@@ -118,6 +118,8 @@ def survey(v, bank, seeds=(42, 43, 44)):
         lab = "r500" if k == min(500, n) and "tp_r500" not in r else "r1pct"
         r["k_" + lab], r["tp_" + lab] = k, float(np.mean(h))
         r["rand_tp_" + lab], r["rand_hi_" + lab] = float(k * p / n), int(hypergeom.ppf(.975, n, p, k))
+    for k in (50, 100, 200):
+        r[f"tp_{k}"] = float(np.mean([int(yi[np.argsort(-q, kind="stable")[:k]].sum()) for q in ps]))
     na = ~ach[iv]
     if yi[na].sum() >= 3:
         r["ap_nonach"], r["prev_nonach"], r["pos_nonach"] = float(np.mean([average_precision_score(yi[na], q[na]) for q in ps])), float(yi[na].mean()), int(yi[na].sum())
@@ -127,6 +129,7 @@ def survey(v, bank, seeds=(42, 43, 44)):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--csv", required=True), ap.add_argument("--out", required=True), ap.add_argument("--top", type=int, default=25)
+    ap.add_argument("--min-train", type=int, default=30), ap.add_argument("--min-inner", type=int, default=10)
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -138,7 +141,7 @@ if __name__ == "__main__":
     cnt = both.group_by("bank").agg(pl.len().alias("n"), pl.col("y").filter(pl.col("day") <= 4).sum().alias("pos_train"),
                                     pl.col("y").filter(pl.col("day") == 5).sum().alias("pos_inner")).sort("pos_train", "bank", descending=[True, False])
     cnt.write_csv(out / "bank_counts_9_2_to_9_6.csv")
-    banks = cnt.filter((pl.col("pos_train") >= 30) & (pl.col("pos_inner") >= 10))["bank"].to_list()[:a.top]
+    banks = cnt.filter((pl.col("pos_train") >= a.min_train) & (pl.col("pos_inner") >= a.min_inner))["bank"].to_list()[:a.top]
     banks = list(dict.fromkeys(["070", "012", *banks]))
     del both, p
     rows = []
