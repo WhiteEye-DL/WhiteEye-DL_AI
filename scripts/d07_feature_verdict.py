@@ -7,9 +7,9 @@ KEEP, FIX, DROP, CHECK = "유지 권장", "계산 방식 수정 필요", "중복
 
 def verdict(n, f):
     if n.endswith("_count_prior") and not n.startswith("pair") and not n.startswith("reverse"):
-        return DROP, "9/1~8 범위에서는 `_count_10080m`과 같은 값(Spearman 1.0). 하나만 남김"
+        return DROP, "점검 범위(9/1~6)에서는 `_count_10080m`과 같은 값(Spearman 1.0). 정의상 같은 구간은 9/7까지이고 9/8부터는 7일 창이 실제 고정 창이 되어 값이 달라짐 → 학습에서는 중복이나 Val 9/8에서 갈라지므로 남길 열을 다시 정함(재생성 전 코드 기준 판정, 데이터 재생성 후 재확인 필요)"
     if n.endswith("_count_10080m"):
-        return FIX, "누적 이력 길이가 날짜마다 달라 9/2→9/6 평균이 계속 커짐(9/2 행은 하루치뿐). Val로 갈수록 더 커짐 → 관측 일수로 나누거나 24h 창만 사용"
+        return FIX, "9/7까지는 창 시작이 데이터 시작(9/1) 앞이라 누적과 같아 9/2→9/6 평균이 계속 커짐(9/2 행은 하루치뿐). 9/8부터는 실제 7일 고정 창이 되어 학습과 분포가 달라질 수 있음 → 관측 일수로 나누거나 24h 창만 사용(재생성 전 코드 기준 판정, 데이터 재생성 후 재확인 필요)"
     if n in ("dst_out_count_60m", "src_in_count_60m"):
         return DROP, f"0 비율 {f['zero_share_train_pct']}%, 단변량 신호 거의 없음"
     if n.endswith("_count_60m") or n.endswith("_count_1440m"):
@@ -54,7 +54,7 @@ def main():
            "## 판정 규칙", "",
            "- 단변량 AUC는 한 열만 보고 순서를 매겼을 때의 값(0.5 = 신호 없음). 상호작용 효과는 반영하지 못하므로 '제거'는 중복(상관 ≥ 0.9)이나 거의 상수인 경우에만 권장했다.",
            "- 날짜 이동은 9/2와 9/6 평균 차이를 학습 표준편차로 나눈 값. 고정 창이 아닌 누적 열은 데이터가 9/1부터 시작해 뒤 날짜일수록 이력이 길어지므로 Val(9/7~8)에서 학습보다 더 큰 값이 나온다.",
-           "- 상관이 높은 쌍(|Spearman| ≥ 0.9, 표본: 학습 양성 1,677 + 음성 100,000):", "",
+           "- 상관이 높은 쌍(|Spearman| ≥ 0.9, 표본: 학습 양성 1,677 + 음성 100,000). `*_count_prior` ~ `*_count_10080m` 1.0은 9/7까지만 성립(9/8부터 다름):", "",
            *[f"  - `{p['a']}` ~ `{p['b']}`: {p['spearman']}" for p in R["high_corr_pairs_abs_ge_0.9"]], ""]
     open(sys.argv[2], "w", encoding="utf-8").write("\n".join(out))
     print(counts)
