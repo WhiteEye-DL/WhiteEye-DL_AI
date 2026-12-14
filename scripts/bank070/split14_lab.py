@@ -47,7 +47,7 @@ def main(argv=None) -> int:
             print(f"{n:<12} {t}: 끝난 시드 없음")
             continue
         both = [s for s in m if s in ap["s1_mlp"]]
-        hit = sum(m[s] - ap["s1_mlp"][s] >= .05 for s in both)
+        hit = int(sum(m[s] - ap["s1_mlp"][s] >= .05 for s in both))
         r = {"seeds": len(m), "ap": float(np.mean(list(m.values()))), "per_seed": {k: round(float(x), 4) for k, x in m.items()}, "found_seeds": hit,
              "verdict": "미완" if len(both) < 5 else "찾음" if hit >= 4 else "못 찾음",
              "train_ap": float(np.mean([x["train_ap"] for x in R[n].values()]))}

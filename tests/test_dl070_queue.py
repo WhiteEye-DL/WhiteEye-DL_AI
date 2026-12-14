@@ -80,10 +80,11 @@ def test_aug_failure_moves_on(data, tmp_path, monkeypatch, capsys):
     assert len(list(tmp_path.rglob("aug_none/*.json"))) == 1 and list(tmp_path.rglob("_failed/aug_s42_d3.txt"))
 
 
-def test_queue_plan_names_exist():
+@pytest.mark.parametrize("queue", ["queue_1214.yaml", "queue_1214_001.yaml"])
+def test_queue_plan_names_exist(queue):
     """대기열에 적은 조건 이름 · 스크립트가 실제로 있고, 진행률에 세는 이름이 인자와 맞는다."""
     cfg = yaml.safe_load((ROOT / "configs/dl_lab.yaml").read_text("utf-8"))
-    for st in yaml.safe_load((ROOT / "configs/queue_1214.yaml").read_text("utf-8"))["steps"]:
+    for st in yaml.safe_load((ROOT / "configs" / queue).read_text("utf-8"))["steps"]:
         assert (ROOT / "scripts/bank070" / st["script"]).exists()
         args = [str(x) for x in st["args"]]
         if st["script"] == "run_lab_aug.py":
@@ -136,3 +137,38 @@ def test_split14_summary(tmp_path, capsys):
     r = json.loads((tmp_path / "split14_012.json").read_text("utf-8"))
     assert {k: v["verdict"] for k, v in r["runs"].items()} == {"s1_mlp": "못 찾음", "q0_old": "못 찾음", "q1_long": "찾음", "q2_noweek": "못 찾음", "q3_both": "찾음"}
     assert r["effects"]["학습량(요일 포함)"]["verdict"] == "효과 있음" and r["effects"]["요일 제외(800회)"]["verdict"] == "확인 안 됨"
+
+
+@pytest.mark.parametrize("queue", ["queue_1214.yaml", "queue_1214_001.yaml"])
+def test_every_queue_condition_runs_on_synthetic_data(tmp_path, queue):
+    """대기열의 모든 조건을 아주 짧게 한 번씩 돌린다(시드 42 · 9/6). 012 · 001 은 은행 문자열만 다르다."""
+    bank = "001" if "001" in queue else "012"
+    d = make_data(tmp_path / "a", n_per_day=120, bank=bank, n_acc=60)
+    f, e = pl.read_parquet(d / "features.parquet"), pl.read_parquet(d / "edges.parquet")
+    f.with_columns((pl.col("day") % 7 + 1).alias("weekday")).write_parquet(d / "features.parquet")
+    e.with_columns(pl.col("t") + pl.Series(np.random.default_rng(1).integers(0, 1440, e.height))).write_parquet(d / "edges.parquet")
+    g = json.loads((d / "feature_groups.json").read_text("utf-8"))
+    g["basic"].append("weekday")
+    (d / "feature_groups.json").write_text(json.dumps(g, ensure_ascii=False), "utf-8")
+    out, want = tmp_path / "o", set()
+    for st in yaml.safe_load((ROOT / "configs" / queue).read_text("utf-8"))["steps"]:
+        args = [str(x) for x in st["args"]]
+        if "{tmp}" in args:                     # 스모크 단계 자체(갱신 30회)는 아래에서 같은 조건을 더 짧게 확인한다
+            continue
+        base = ["--data", str(d), "--out", str(out), *args]
+        if st["script"] == "run_lab_aug.py":
+            assert AUG.main([*base, *SMALL]) == 0
+        else:
+            assert RUN.main([*base, "--no-count-check", "--device", "cpu", "--seeds", "42", "--folds", "5", "--set", "steps=4", "n_eval=2"]) == 0
+        want |= set(st["runs"])
+    assert {p.parent.name for p in out.rglob("s42_d5.json")} == want and not list(out.rglob("_failed/*"))
+
+
+def test_finished_lab_runs_are_recognized():
+    """hist 설정을 추가하기 전(12/12)의 지문을 새 코드가 같은 실행으로 본다. 새 설정을 켠 조건은 예전 지문과 섞이지 않는다."""
+    cfg = yaml.safe_load((ROOT / "configs/dl_lab.yaml").read_text("utf-8"))
+    sp = dict(cfg["groups"]["sens"]["s1_gine"])
+    c = {**cfg["presets"][sp.pop("preset")], **sp}
+    old = {k: v for k, v in {**L.BASE, **c}.items() if k != "hist"}
+    want = sha256_obj({"c": old, "seed": 42, "day": 5, "data": "v"})[:12]
+    assert want in RUN.signatures(c, 42, 5, "v") and want not in RUN.signatures({**c, "hist": "day"}, 42, 5, "v")

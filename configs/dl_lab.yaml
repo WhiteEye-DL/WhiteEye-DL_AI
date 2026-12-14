@@ -1,6 +1,6 @@
 # 딥러닝 원인 분석 실험 목록(scripts/bank070/run_lab.py). 시간 순서 검증 9/4 · 9/5 · 9/6 만 쓴다. 9/7~8 은 읽지 않는다.
 # 한 조건은 바로 위 기준에서 한 요소만 다르다. 가설과 판단 기준은 docs 의 HYPOTHESIS_REGISTER 에 실행 전에 적었다.
-seeds: {"012": [42, 43, 44, 45, 46], "070": [42, 43, 44], "010": [42, 43, 44, 45, 46]}
+seeds: {"012": [42, 43, 44, 45, 46], "001": [42, 43, 44, 45, 46], "070": [42, 43, 44], "010": [42, 43, 44, 45, 46]}
 presets:
   # 기존 GNN 학습 방식(하루 전체 배치 → 여기서는 학습 구간 전체 배치, Adam, 양성 가중치 = 음성/양성, 얕은 헤드)
   old_gnn: {head: gnn, opt: adam, batch: null, pos_weight: ratio, steps: 800}
@@ -113,6 +113,8 @@ groups:
     t_mlp_day: {preset: common, target: tx_hist_rel, drop: [weekday], hist: day}
     t_nbr_day: {preset: common, target: tx_hist_rel, drop: [weekday], hist: day, enc: nbr}      # 통제군: 정형 · 그래프 모두 전날까지
     t_nbr_minute: {preset: common, target: tx_hist_rel, drop: [weekday], hist: day, enc: nbr, cutoff: minute}  # 개선군: 그래프만 직전 분까지
+  single_gine:  # 개별(A) GINE 을 공용 학습 방식으로(준비용). 기준선은 x1_noweek(같은 입력 MLP) · lgbm_noweek
+    a_gine_full: {preset: common, target: tx_hist_rel, drop: [weekday], enc: gine}
   pna:          # E16: 양성 수가 적어도 관계 신호를 찾는 PNA 를 실제 라벨에 쓴다
     p0_pna: {preset: common, target: tx, drop: [weekday], enc: pna}
     p1_pna_full: {preset: common, target: tx_hist_rel, enc: pna}

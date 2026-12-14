@@ -1,0 +1,15 @@
+# 은행 001 확인(12/14). 012 의 E13 · E04 결론이 난 뒤 같은 설정 그대로 한 번만 돌린다. 설정을 001 결과로 고치지 않는다.
+# 실행: queue_lab.py --queue configs/queue_1214_001.yaml --tag _001 --data /content/wk/wk1212_001A --out <L01_lab>
+steps:
+  - name: 001_ref            # 기준선: 요일 제외 LightGBM(전체 · 거래 정보), 거래 정보 MLP
+    script: run_lab.py
+    args: [--groups, shift, --only, lgbm_noweek, lgbm_tx_noweek, x7_tx_noweek]
+    runs: [lgbm_noweek, lgbm_tx_noweek, x7_tx_noweek]
+  - name: 001_e13
+    script: run_lab_aug.py
+    args: [--methods, none, weighted, replicate, interpolate, gan2k]
+    runs: [aug_none, aug_weighted, aug_replicate, aug_interpolate, aug_gan2k]
+  - name: 001_e04
+    script: run_lab.py
+    args: [--groups, graph_nw, e04, --only, w0_nbr, w2_minute, t_lgbm_day, t_mlp_day, t_nbr_day, t_nbr_minute]
+    runs: [w0_nbr, w2_minute, t_lgbm_day, t_mlp_day, t_nbr_day, t_nbr_minute]
