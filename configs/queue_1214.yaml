@@ -24,6 +24,15 @@ steps:
     script: run_lab.py
     args: [--groups, graph_nw, e04, --only, w0_nbr, w2_minute, t_lgbm_day, t_mlp_day, t_nbr_day, t_nbr_minute]
     runs: [w0_nbr, w2_minute, t_lgbm_day, t_mlp_day, t_nbr_day, t_nbr_minute]
+  - name: 3c_e16_smoke       # 짧게 한 번씩(30회 갱신). 실패하면 3d 를 건너뛴다. 결과는 따로 둔다
+    script: run_lab.py
+    args: [--groups, pna, --seeds, 42, --folds, 5, --set, steps=30, n_eval=3, --out, "{tmp}"]
+    runs: []
+  - name: 3d_e16_pna         # E16: 등록부의 다섯 비교. 새 실행은 PNA 세 조건(45개). 기준 셋은 이미 있으면 건너뛴다
+    needs: 3c_e16_smoke
+    script: run_lab.py
+    args: [--groups, ref, shift, pna, --only, x7_tx_noweek, x8_gine_noweek, mlp_full, p0_pna, p1_pna_full, p2_pna_full_late]
+    runs: [x7_tx_noweek, x8_gine_noweek, mlp_full, p0_pna, p1_pna_full, p2_pna_full_late]
   - name: 4_e13_rest         # 나머지 증강(가우스 · GAN 6,000회 · 실제 음성 대조) 30개
     script: run_lab_aug.py
     args: [--methods, gauss, gan6k, real_neg]
