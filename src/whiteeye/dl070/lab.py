@@ -30,7 +30,7 @@ ROLES = ("src_out", "src_in", "dst_in", "dst_out")
 BASE = dict(target="tx", edge="tx", enc="none", head="resmlp", width=128, blocks=3, dropout=0.1, hidden=64, layers=2,
             cutoff="day", pair=False, count=True, k=32, agg="mean", time="log", fuse="concat", gine_aggr="sum", shuffle_nbr=False,
             opt="adamw", lr=1e-3, wd=1e-5, batch=4096, steps=1500, n_eval=30, tail=0.2, loss="bce", pos_weight=None,
-            pos_per_batch=0, clip=None, permute=False, lgbm=None, drop=(), xform="std", relinj=0)
+            pos_per_batch=0, clip=None, permute=False, lgbm=None, drop=(), xform="std", relinj=0, hist="minute")
 
 
 # ---------------------------------------------------------------------------- 데이터
@@ -73,6 +73,60 @@ def fold_matrix(D: Bank070, fs: str, train_days, drop=(), xform="std") -> np.nda
         else:
             raise ValueError(xform)
     return M
+
+
+def day_history(D: Bank070) -> Bank070:
+    """이력 · 관계 열을 **전날까지의 거래로만** 다시 계산한 복사본(E04 통제군). 파일의 열은 직전 분까지 본다.
+    건수 · 금액 · 고유 상대 · 최근 창은 대상 날짜 0시 기준이다. 마지막 거래 뒤 시간과 계좌 나이만 대상 거래 시각까지 잰다(시각은 거래 정보에 이미 있음).
+    snap_* 와 관측 표시는 원래부터 전날까지라 그대로 둔다. features/ 코드는 데이터 버전 해시에 들어가므로 고치지 않고 불러 쓴다."""
+    if getattr(D, "_day_hist", None) is not None:
+        return D._day_hist
+    from dataclasses import replace
+
+    from ..data.bank070 import _hide_unseen
+    from ..features.history import _tables, compute_account_features, compute_pair_features
+    ix = {c: j for j, c in enumerate(D.cols)}
+    amt = np.expm1(np.nan_to_num(D.X[:, ix["log_amt_paid_usd"]].astype(np.float64)))
+    h = pl.DataFrame({"tx_id": np.arange(len(D.t)), "t": D.t, "src": D.src.astype(np.int64), "dst": D.dst.astype(np.int64), "amt": amt})
+    day0 = D.day.astype(np.int64) * 1440
+    # 같은 날 거래를 모두 0시로 옮기면, 엄격히 이전만 보는 공통 코드가 전날까지의 거래만 센다
+    q = h.with_columns(pl.Series("t", day0))
+    first = pl.concat([h.select(pl.col(w).alias("k"), "t") for w in ("src", "dst")]).group_by("k").agg(pl.col("t").min())
+    ft = np.full(int(max(h["src"].max(), h["dst"].max())) + 1, np.iinfo(np.int64).max)
+    ft[first["k"].to_numpy()] = first["t"].to_numpy()
+    tabs, off, out = _tables(h), pl.Series(D.t - day0).cast(pl.Float32), h.select("tx_id")
+    log_amt = pl.Series(D.X[:, ix["log_amt_paid_usd"]])
+    for who, role in (("src", "out"), ("dst", "in")):
+        a = compute_account_features(q, who, tabs)
+        f0 = ft[h[who].to_numpy()]
+        seen = f0 < day0
+        age0 = pl.Series(np.where(seen, day0 - f0, np.nan)).cast(pl.Float32)
+        out = out.hstack(a.drop("tx_id").with_columns(
+            (age0 + off).alias(f"{who}_age"),
+            *[(pl.col(c) + off).alias(c) for c in a.columns if "dt_last" in c],
+            (pl.col(f"{who}_{role}_cnt_1440m") / (pl.col(f"{who}_{role}_cnt") / (age0 / 1440).clip(lower_bound=1.0))).cast(pl.Float32)
+            .alias(f"{who}_{role}_activity_ratio_24h"),
+            pl.when(pl.col(f"{who}_{role}_cnt") > 0).then(log_amt - (pl.col(f"{who}_{role}_amt_mean") + 1).log()).cast(pl.Float32)
+            .alias(f"amt_vs_{who}_{role}_mean_log")))
+    # 거래쌍은 공통 함수가 표를 안에서 만들므로 시각을 0시로 옮긴 거래를 그대로 넣는다. 직전 간격은 실제 시각으로 다시 잰다
+    p = compute_pair_features(q)
+    last = h.select("src", "dst", "t", (pl.col("t") // 1440 * 1440).alias("d0")).group_by("src", "dst", "d0").agg(pl.col("t").max()).sort("d0")
+    lt = (q.select("tx_id", "src", "dst", pl.col("t").alias("d0")).sort("d0")
+          .join_asof(last, on="d0", by=["src", "dst"], strategy="backward", allow_exact_matches=False, check_sortedness=False).sort("tx_id")["t"])
+    out = out.hstack(p.drop("tx_id").with_columns((pl.Series(D.t) - lt).cast(pl.Float32).alias("pair_dt_last")))
+    keep = [c for c in D.cols if c.startswith("snap_") or c.endswith(("_full_view", "_snap_seen"))]
+    out = out.with_columns([pl.Series(c, D.X[:, ix[c]]).fill_nan(None) for c in keep])
+    if {"src_full_view", "dst_full_view"} <= set(keep):          # 타행 계좌의 '본 것 없음'은 0 이 아니라 빈 값(원래 정의)
+        out = _hide_unseen(out)
+    todo = [c for g in ("history", "relation") for c in D.groups[g] if c not in keep]
+    X = D.X.copy()
+    for c in todo:                                               # 다시 계산하지 못한 열이 있으면 여기서 멈춘다
+        X[:, ix[c]] = out[c].cast(pl.Float32).fill_null(np.nan).to_numpy()
+    X[~np.isfinite(X)] = np.nan
+    E = replace(D, X=X, _fit=None, _cache={})
+    E.t = D.t
+    D._day_hist = E
+    return E
 
 
 def neighbor_index(acct_e, acct_q, t, tq, k):
@@ -276,6 +330,8 @@ def run_fold(D: Bank070, cfg: dict, val_day: int, seed: int, dev, nbr_cache: dic
         raise KeyError(f"모르는 설정 {bad}")
     trd = FOLDS[val_day]
     t0 = time.perf_counter()
+    if c["hist"] != "minute":                # 대상 거래의 이력 · 관계 특성을 전날까지로 제한
+        D = {"day": day_history}[c["hist"]](D)
     y = D.y.copy()
     if c["permute"]:
         rng = np.random.default_rng(seed)

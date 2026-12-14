@@ -102,6 +102,17 @@ groups:
     s1_nbr: {preset: common, target: tx, drop: [weekday], enc: nbr, relinj: 1}
     s1_nbr_max: {preset: common, target: tx, drop: [weekday], enc: nbr, agg: max, relinj: 1}
     s1_gine_old: {preset: old_gnn, target: tx, drop: [weekday], enc: gine, relinj: 1}
+  split14:      # E14b 원인 분리(12/14). 모두 기존 학습 방식의 GINE 이고 갱신 횟수 · 요일 두 요소만 바꾼다. 실제 라벨이 아닌 주입 과제
+    q0_old: {preset: old_gnn, target: tx, enc: gine, relinj: 1, n_eval: 200}                              # 기존: 요일 포함 · 상한 800회. 기록으로 기존 조기 종료 값도 다시 계산한다
+    q1_long: {preset: old_gnn, target: tx, enc: gine, relinj: 1, steps: 3000, n_eval: 100}                # 학습량만 확대
+    q2_noweek: {preset: old_gnn, target: tx, enc: gine, relinj: 1, n_eval: 200, drop: [weekday]}          # 요일 처리만 변경
+    q3_both: {preset: old_gnn, target: tx, enc: gine, relinj: 1, steps: 3000, n_eval: 100, drop: [weekday]}  # 둘 다 변경
+    q4_new_week: {preset: common, target: tx, enc: gine, relinj: 1}                                       # 새 학습 방식 그대로 요일만 되돌림(s1_gine 의 짝)
+  e04:          # E04(12/14): 그래프 시간 범위. 요일 제외. 이웃 모델(1홉, 최근 32건)에서 cutoff 만 바꾼다. 거래 정보만 쓰는 짝은 graph_nw 의 w0_nbr · w2_minute. 대상의 이력 특성은 hist: day 로 전날까지 고정
+    t_lgbm_day: {preset: lgbm, target: tx_hist_rel, drop: [weekday], hist: day}                 # 정형 통제군(전날까지)
+    t_mlp_day: {preset: common, target: tx_hist_rel, drop: [weekday], hist: day}
+    t_nbr_day: {preset: common, target: tx_hist_rel, drop: [weekday], hist: day, enc: nbr}      # 통제군: 정형 · 그래프 모두 전날까지
+    t_nbr_minute: {preset: common, target: tx_hist_rel, drop: [weekday], hist: day, enc: nbr, cutoff: minute}  # 개선군: 그래프만 직전 분까지
   pna:          # E16: 양성 수가 적어도 관계 신호를 찾는 PNA 를 실제 라벨에 쓴다
     p0_pna: {preset: common, target: tx, drop: [weekday], enc: pna}
     p1_pna_full: {preset: common, target: tx_hist_rel, enc: pna}
