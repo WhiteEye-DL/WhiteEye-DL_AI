@@ -1,0 +1,13 @@
+# Kaggle 실행 설정(scripts/bank070/kaggle_1214.py). 공개 원본 CSV 만 쓴다. 기대값이 다르면 멈춘다.
+dataset: ealtman2019/ibm-transactions-for-anti-money-laundering-aml
+raw_sha256: b19d39f515523373f991b689c07e11e7b0b95c17a2c27a87d91584ae16c5b040     # HI-Small_Trans.csv
+rows: 5078345
+header: [Timestamp, From Bank, Account, To Bank, Account, Amount Received, Receiving Currency, Amount Paid, Payment Currency, Payment Format, Is Laundering]
+banks:         # HI-Small_accounts.csv 없이 만든 값. 이 파일이 들어가면 data_version 이 달라진다(Kaggle 입력 폴더에는 함께 있으므로 거래 파일만 따로 연결한다)
+  "012": {data_version: HI-Small-012A-wk1212-e17fd5a2, content_hash: null}
+  "001": {data_version: HI-Small-001A-wk1212-8008248a, content_hash: null}
+queues:        # GPU 하나에 하나씩. GPU 가 하나면 차례로 돈다
+  - {tag: _012, bank: "012", file: configs/queue_1214_kaggle012.yaml}
+  - {tag: _001, bank: "001", file: configs/queue_1214_001.yaml}
+hours: 8.0     # 이 시간이 지나면 멈추고 묶는다. 다음 세션에서 이어 간다
+colab_aug_none_s42_d5: {ap: null}     # Colab 의 같은 실행 값. 노트북의 WK_COLAB_AP 로도 줄 수 있다

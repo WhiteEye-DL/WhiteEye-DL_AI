@@ -80,7 +80,7 @@ def test_aug_failure_moves_on(data, tmp_path, monkeypatch, capsys):
     assert len(list(tmp_path.rglob("aug_none/*.json"))) == 1 and list(tmp_path.rglob("_failed/aug_s42_d3.txt"))
 
 
-@pytest.mark.parametrize("queue", ["queue_1214.yaml", "queue_1214_001.yaml"])
+@pytest.mark.parametrize("queue", ["queue_1214.yaml", "queue_1214_kaggle012.yaml", "queue_1214_001.yaml"])
 def test_queue_plan_names_exist(queue):
     """대기열에 적은 조건 이름 · 스크립트가 실제로 있고, 진행률에 세는 이름이 인자와 맞는다."""
     cfg = yaml.safe_load((ROOT / "configs/dl_lab.yaml").read_text("utf-8"))
@@ -139,7 +139,7 @@ def test_split14_summary(tmp_path, capsys):
     assert r["effects"]["학습량(요일 포함)"]["verdict"] == "효과 있음" and r["effects"]["요일 제외(800회)"]["verdict"] == "확인 안 됨"
 
 
-@pytest.mark.parametrize("queue", ["queue_1214.yaml", "queue_1214_001.yaml"])
+@pytest.mark.parametrize("queue", ["queue_1214.yaml", "queue_1214_kaggle012.yaml", "queue_1214_001.yaml"])
 def test_every_queue_condition_runs_on_synthetic_data(tmp_path, queue):
     """대기열의 모든 조건을 아주 짧게 한 번씩 돌린다(시드 42 · 9/6). 012 · 001 은 은행 문자열만 다르다."""
     bank = "001" if "001" in queue else "012"

@@ -1,0 +1,20 @@
+# 12/14 Kaggle GPU0 대기열: 은행 012 의 E14b · E04. 비교 조건을 한 플랫폼에서 모두 새로 돌린다.
+# Colab 에 이미 있는 s1_mlp · s1_gine · w0_nbr 도 여기서 다시 돌린다(환경 차이가 비교에 섞이지 않게). Colab 값은 플랫폼 차이를 보는 데만 쓴다.
+steps:
+  - name: k2_e14b_split
+    script: run_lab.py
+    args: [--groups, split14, sens, --only, q0_old, q1_long, q2_noweek, q3_both, q4_new_week, s1_mlp, s1_gine]
+    runs: [q0_old, q1_long, q2_noweek, q3_both, q4_new_week, s1_mlp, s1_gine]
+  - name: k3a_e04_smoke
+    script: run_lab.py
+    args: [--groups, e04, graph_nw, --only, w2_minute, t_lgbm_day, t_mlp_day, t_nbr_day, t_nbr_minute, --seeds, 42, --folds, 5, --set, steps=30, n_eval=3, --out, "{tmp}"]
+    runs: []
+  - name: k3b_e04
+    needs: k3a_e04_smoke
+    script: run_lab.py
+    args: [--groups, graph_nw, e04, --only, w0_nbr, w2_minute, t_lgbm_day, t_mlp_day, t_nbr_day, t_nbr_minute]
+    runs: [w0_nbr, w2_minute, t_lgbm_day, t_mlp_day, t_nbr_day, t_nbr_minute]
+  - name: k3c_e04_ref        # 참고 비교의 기준(정형 특성을 직전 분까지 쓴 값)
+    script: run_lab.py
+    args: [--groups, shift, --only, x1_noweek, lgbm_noweek, x7_tx_noweek]
+    runs: [x1_noweek, lgbm_noweek, x7_tx_noweek]
