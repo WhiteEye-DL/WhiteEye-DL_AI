@@ -14,6 +14,10 @@ steps:
     script: run_lab.py
     args: [--groups, graph_nw, e04, --only, w0_nbr, w2_minute, t_lgbm_day, t_mlp_day, t_nbr_day, t_nbr_minute, --folds, 5, --data, /content/wk/wk1212_012A]
     runs: [w0_nbr, w2_minute, t_lgbm_day, t_mlp_day, t_nbr_day, t_nbr_minute]
+  - name: f2c_e04_ref        # E04 참고 비교의 짝(정형 특성이 직전 분까지). 9/6 은 토요일 결과를 쓴다
+    script: run_lab.py
+    args: [--groups, shift, --only, x1_noweek, lgbm_noweek, --folds, 3, 4]
+    runs: [x1_noweek, lgbm_noweek]
   - name: f3_e13_min
     script: run_lab_aug.py
     args: [--methods, none, weighted, replicate, interpolate, gan2k, --folds, 3, 4]
