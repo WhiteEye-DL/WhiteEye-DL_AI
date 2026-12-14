@@ -39,6 +39,7 @@ LGB = {  # 이름: (특성 묶음, 바꾸는 것)
     "C11-nodst": ("rel", {"drop": "dst"}), "C12-nosrcdst": ("rel", {"drop": "src+dst"}),
     "C13-day4only": ("rel", {"train_days": [4, 4]}),
     "E7-b1": ("rel", {"b1": "real"}), "E7-b1shuf": ("rel", {"b1": "shuffled"}),
+    "N1-nopair": ("rel", {"drop": "pair"}),      # 12/14 사후 탐색: 신규 여부와 가장 닮은 거래쌍 3열 제거(--only 로만 실행)
 }
 PERM = 20
 LODO_ITER = 100      # 학습일 교차 확인은 조기 종료 없이 고정 회차(탐색하지 않음)
@@ -112,7 +113,7 @@ def run_lgb(D: Data, name, seed, out, perm=None, b1: Path | None = None):
     drop = set()
     for k in (o.get("drop") or "").split("+"):
         drop |= {"format": set(T.FORMAT_COLS), "time": set(T.TIME_COLS), "cum": set(T.CUM_COLS),
-                 "src": set(T.src_identity_cols(D.cols)), "dst": set(T.dst_identity_cols(D.cols)), "": set()}[k]
+                 "src": set(T.src_identity_cols(D.cols)), "dst": set(T.dst_identity_cols(D.cols)), "pair": {c for c in D.cols if c.startswith("pair_")}, "": set()}[k]
     cols = [c for c in D.sets[fs] if c not in drop]
     X = D.X if len(cols) == len(D.cols) else D.X[:, [D.cols.index(c) for c in cols]]
     cat = None
@@ -254,7 +255,7 @@ def main():
     print(json.dumps({"data_version": D.man.get("data_version"), "n_train": len(D.tr), "pos_train": int(D.y[D.tr].sum()),
                       "n_day5": len(D.ho), "pos_day5": int(D.y[D.ho].sum()), "n_score": len(D.out),
                       "sets": {k: len(v) for k, v in D.sets.items()}}, ensure_ascii=False), flush=True)
-    want = a.only or [*BASE, *[k for k in LGB if not k.startswith("E7")], "C08-perm", "T06-lodo", "C14-inject"]
+    want = a.only or [*BASE, *[k for k in LGB if not k.startswith(("E7", "N1"))], "C08-perm", "T06-lodo", "C14-inject"]
     jobs = []
     for n in want:
         if n in BASE:
