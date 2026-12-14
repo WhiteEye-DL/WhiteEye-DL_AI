@@ -156,3 +156,42 @@ def test_end_to_end_writes_the_pooled_format(env):
     assert (o / "results_by_bank_and_seed.csv").read_bytes() == old and all(p.stat().st_mtime_ns == v for p, v in stamp.items())
     c = pl.read_csv(o / "compare_P_A.csv")
     assert c.height == 16 and (c.filter(pl.col("model").is_in(["A_lightgbm", "A_gine_e4"]))["P_minus_A"].abs() < 1e-12).all()
+
+
+def test_split_run_summary_and_input_check(env, capsys):
+    """나눠 돌리기 · 건너뛰기 · 입력 지문 · 학습 없는 비교."""
+    o = env.t / "split"
+    base = ["--study", str(STUDY), "--raw", str(env.raw), "--group-train", str(env.gt), "--group-val", str(env.gv), "--pooled-cache", str(env.t / "cache"), "--local", str(env.t / "sl"),
+            "--output", str(o), "--banks", "012", "001", "--batch", "64", "--fanout", "4", "2", "--epochs", "1", "--trees", "20", "--k", "5", "--device", "cpu"]
+    ref = env.t / "h.json"
+    assert A.main([*base, "--prepare-only", "--hashes", str(ref)]) == 0
+    assert A.main([*base, "--prepare-only", "--check-hashes", str(ref)]) == 0 and "비트까지" in capsys.readouterr().out
+    h = json.loads(ref.read_text("utf-8"))
+    near, bad = json.loads(json.dumps(h)), json.loads(json.dumps(h))
+    near["012"]["arrays"]["features"]["sha256"] = "x"
+    assert A.same_inputs(h, near) == ([], ["012: features"])
+    bad["012"]["arrays"]["edge_order_0"]["sha256"] = "x"
+    (env.t / "bad.json").write_text(json.dumps(bad), "utf-8")
+    with pytest.raises(SystemExit, match="edge_order_0"):
+        A.main([*base, "--prepare-only", "--check-hashes", str(env.t / "bad.json")])
+    run = [*base, "--models", "gine_match", "--seeds", "42", "43", "--skip", "012:42"]
+    for i in (0, 1):
+        assert A.main([*run, "--shard", f"{i}/2", "--tag", f"_g{i}"]) == 0
+    done = {(p.parents[1].name[2:5], p.parent.name) for p in o.glob("runs/A_*/seed_*/gine_match")}
+    assert done == {("012", "seed_43"), ("001", "seed_42"), ("001", "seed_43")} and (o / "status_g1.json").exists()
+    t = pl.read_csv(o / "results_by_bank_and_seed.csv", schema_overrides={"bank": pl.String})
+    p = t.filter(pl.col("model") == "A_gine_ubest").with_columns(pl.lit("gine").alias("model"), pl.col("AP") - .1)
+    p.filter(pl.col("seed") == 42).write_csv(env.t / "p42.csv")
+    p.write_csv(env.t / "pall.csv")
+    capsys.readouterr()
+    assert A.main([*base, "--summary-only", "--pooled-results", str(env.t / "p42.csv"), str(env.t / "pall.csv")]) == 0      # 겹쳐도 값이 같으면 된다
+    assert "갱신" not in capsys.readouterr().out and done == {(p.parents[1].name[2:5], p.parent.name) for p in o.glob("runs/A_*/seed_*/gine_match")}
+    c = pl.read_csv(o / "compare_P_A_summary.csv", schema_overrides={"bank": pl.String}).filter(pl.col("model") == "A_gine_ubest")
+    assert np.allclose(c["diff"], -.1) and set(c["verdict"]) == {"미완"}
+    p.with_columns(pl.col("AP") + .01).write_csv(env.t / "p2.csv")
+    with pytest.raises(SystemExit, match="AP 가 다른 행"):
+        A.main([*base, "--summary-only", "--pooled-results", str(env.t / "pall.csv"), str(env.t / "p2.csv")])
+    with pytest.raises(SystemExit, match="--output 을 나눈다"):                                          # 트리 수가 다른 실행을 같은 폴더에 두면 멈춘다
+        for n in ("20", "40"):
+            assert A.main([*base, "--models", "lightgbm", "--seeds", "42", "--banks", "012", "--trees", n]) == int(n == "40")
+        A.main([*base, "--summary-only"])

@@ -7,11 +7,14 @@
 - 다른 점은 학습 행, 그 행으로 다시 센 양성 가중치, 9/6 선택 기준이 그 은행 하나라는 것뿐이다.
 - 조건: A_lightgbm | A_gine_e4 = 통합과 같은 4 에폭(작성자 fit 그대로) | 통합과 갱신 수를 맞춘 학습 하나에서 A_gine_u4 = 통합과 같은 간격 네 시점 · 같은 중단 규칙,
   A_gine_ubest = 촘촘한 시점 가운데 9/6 최고.
+- 여러 곳에서 나눠 돌리기: --skip 012:42 로 끝난 것을 빼고 --shard 0/2 · 1/2 로 나눈다. 입력이 같은지는 --hashes 로 적고 --check-hashes 로 맞춘다.
+- --summary-only 는 학습하지 않고 저장된 결과로 표만 다시 만든다.
 - 저장 형식은 통합과 같다(results_by_bank_and_seed.csv, <모델>/<은행>/pred_{dev,compare}.parquet). 추가 지표(K 50 · 100, 신규 안 AP)는 results_extra.csv.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
 import sys
@@ -187,6 +190,44 @@ def build_views(args, banks, D, S):
     return out
 
 
+def fingerprint(views, S):
+    """은행별 입력 배열의 지문. 정수 · 참거짓 배열은 해시로, 실수 배열은 해시와 열 합계로 남긴다(플랫폼마다 마지막 자리가 다를 수 있음)."""
+    out = {}
+    for b, d in views.items():
+        m, out[b] = S.read_json(d / "manifest.json"), {"arrays": {}}
+        out[b].update(data_id=m["data_id"], scaler=[[c.get("mean"), c.get("std")] for c in m["features"]])
+        for p in sorted(d.glob("*.npy")):
+            x = np.load(p, allow_pickle=False)
+            h = {"sha256": hashlib.sha256(np.ascontiguousarray(x).tobytes()).hexdigest(), "shape": list(x.shape), "dtype": str(x.dtype)}
+            if x.dtype.kind == "f":
+                z = x.astype(np.float64).reshape(len(x), -1)
+                h |= {"sum": z.sum(0).tolist(), "abs": np.abs(z).sum(0).tolist()}
+            out[b]["arrays"][p.stem] = h
+    return out
+
+
+def same_inputs(got, want):
+    """다른 점 목록. 비어 있으면 같은 입력. 실수 배열은 열 합계가 절대값 합의 100만분의 1 안이면 같은 것으로 본다."""
+    bad, near = [], []
+    for b in got:
+        if b not in want:
+            bad.append(f"{b}: 기준 지문이 없음")
+            continue
+        g, w = got[b], want[b]
+        if g["data_id"] != w["data_id"]:
+            bad.append(f"{b}: data_id {g['data_id']} ≠ {w['data_id']}")
+        if set(g["arrays"]) != set(w["arrays"]):
+            bad.append(f"{b}: 배열 이름이 다름")
+        for k in set(g["arrays"]) & set(w["arrays"]):
+            x, y = g["arrays"][k], w["arrays"][k]
+            if x["sha256"] == y["sha256"] and x["shape"] == y["shape"] and x["dtype"] == y["dtype"]:
+                continue
+            ok = "sum" in x and "sum" in y and x["shape"] == y["shape"] and (np.abs(np.subtract(x["sum"], y["sum"])) <= 1e-6 * np.asarray(y["abs"]) + 1e-9).all() \
+                and (np.abs(np.subtract(x["abs"], y["abs"])) <= 1e-6 * np.asarray(y["abs"]) + 1e-9).all()
+            (near if ok else bad).append(f"{b}: {k}")
+    return bad, near
+
+
 # ---------------------------------------------------------------------------- 학습
 def updates_per_epoch(rows_by_day, batch):
     return sum(-(-int(n) // batch) for n in rows_by_day.values())
@@ -327,16 +368,33 @@ def write_extra(views, output, pooled_runs, D, E, S):
     return t
 
 
+def merge_results(output, S):
+    files = sorted(output.glob("runs/A_*/seed_*/*/results.csv"))
+    t = pl.concat([pl.read_csv(f, schema_overrides={"bank": pl.String}) for f in files], how="vertical_relaxed").sort("split", "bank", "seed", "model")
+    if t.select("model", "seed", "bank", "split").is_duplicated().any():
+        raise SystemExit(f"{output}: 같은 모델 · 시드 · 은행의 결과가 둘 이상(설정이 다른 실행이 한 폴더에 있음). 설정마다 --output 을 나눈다")
+    S.atomic(output / "results_by_bank_and_seed.csv", t.write_csv)
+    return t
+
+
 def compare(output, pooled_csv, S):
-    """같은 은행 · 시드끼리 짝지은 통합(P) − 개별(A) AP."""
+    """같은 은행 · 시드끼리 짝지은 통합(P) − 개별(A) AP. 은행별 요약에는 실행 전에 정한 기준(평균 0.05 이상 · 모든 시드 같은 방향 · 시드 3개)을 적용한다."""
     def read(f):
         return pl.read_csv(f, schema_overrides={"bank": pl.String}).select("model", "seed", "bank", "split", "AP")
-    p = pl.concat([read(f) for f in pooled_csv]).unique(["model", "seed", "bank", "split"])
+    key = ["model", "seed", "bank", "split"]
+    p = pl.concat([read(f) for f in pooled_csv]).unique()
+    if p.select(key).is_duplicated().any():
+        raise SystemExit("통합 결과표 사이에 같은 모델 · 시드인데 AP 가 다른 행이 있음. 어느 실행을 쓸지 하나만 준다")
     pair = pl.DataFrame({"model": ["A_lightgbm", "A_gine_e4", "A_gine_u4", "A_gine_ubest"], "pooled": ["lightgbm", "gine", "gine", "gine"]})
     t = (read(output / "results_by_bank_and_seed.csv").join(pair, on="model").join(p.rename({"model": "pooled", "AP": "AP_P"}), on=["pooled", "seed", "bank", "split"])
          .with_columns((pl.col("AP_P") - pl.col("AP")).alias("P_minus_A")).sort("split", "bank", "model", "seed"))
     S.atomic(output / "compare_P_A.csv", t.write_csv)
-    return t
+    d = pl.col("P_minus_A")
+    u = (t.group_by("split", "bank", "model", "pooled").agg(pl.len().alias("seeds"), pl.col("AP").mean().alias("A"), pl.col("AP_P").mean().alias("P"), d.mean().alias("diff"), d.min().alias("min"), d.max().alias("max"))
+         .with_columns(pl.when(pl.col("seeds") < 3).then(pl.lit("미완")).when((pl.col("diff") >= .05) & (pl.col("min") > 0)).then(pl.lit("통합이 높음"))
+                       .when((pl.col("diff") <= -.05) & (pl.col("max") < 0)).then(pl.lit("개별이 높음")).otherwise(pl.lit("판단하지 못함")).alias("verdict")).sort("split", "bank", "model"))
+    S.atomic(output / "compare_P_A_summary.csv", u.write_csv)
+    return u
 
 
 # ---------------------------------------------------------------------------- 실행
@@ -352,11 +410,26 @@ def main(argv=None) -> int:
     p.add_argument("--models", nargs="+", choices=MODELS, default=list(MODELS))
     p.add_argument("--seeds", type=int, nargs="+", default=[42, 43, 44])
     p.add_argument("--prepare-only", action="store_true")
+    p.add_argument("--summary-only", action="store_true", help="학습하지 않고 저장된 결과로 표와 비교만 만든다")
+    p.add_argument("--skip", nargs="*", default=[], metavar="은행:시드", help="다른 곳에서 끝났거나 도는 것, 예: 012:42 012:43")
+    p.add_argument("--shard", default="0/1", metavar="i/n", help="남은 것을 n 개로 나눈 i 번째만. GPU 여러 개에 나눌 때")
+    p.add_argument("--tag", default="", help="상태 파일 이름에 붙일 글자(같은 --output 에 둘 이상 돌릴 때)")
+    p.add_argument("--hashes", type=Path, help="입력 배열의 지문을 이 파일에 적는다")
+    p.add_argument("--check-hashes", type=Path, help="다른 곳에서 적은 지문과 다르면 멈춘다")
+    p.add_argument("--study-arg", nargs="*", default=[], metavar="이름=값", help="작성자 코드가 새로 요구하는 설정값(예: patience=3). 실행 지문에 들어간다")
     p.add_argument("--device", default="cuda")
     for n, v in (("batch", 512), ("epochs", 4), ("trees", 300), ("k", 500)):
         p.add_argument(f"--{n}", type=int, default=v)
     p.add_argument("--fanout", type=int, nargs=2, default=[12, 6])
     args = p.parse_args(argv)
+    more = {k: json.loads(v) for k, v in (x.split("=", 1) for x in args.study_arg)}
+    if set(more) & set(vars(args)):
+        raise SystemExit(f"--study-arg 대신 전용 인자를 쓴다: {sorted(set(more) & set(vars(args)))}")
+    for k, v in more.items():
+        setattr(args, k, v)
+    skip, (part, parts) = {tuple(x.split(":")) for x in args.skip}, map(int, args.shard.split("/"))
+    if any(len(x) != 2 or x[0] not in BANKS or not x[1].isdigit() for x in skip) or not 0 <= part < parts:
+        raise SystemExit("--skip 은 012:42, --shard 는 0/2 형식")
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     sys.path.insert(0, str(args.study.resolve()))
@@ -366,13 +439,22 @@ def main(argv=None) -> int:
     from whiteeye_all_bank import data as D
     from whiteeye_all_bank import run as R
     torch.set_num_threads(min(4, torch.get_num_threads()))
-    if not args.prepare_only and args.device == "cuda" and not torch.cuda.is_available():
+    if not (args.prepare_only or args.summary_only) and args.device == "cuda" and not torch.cuda.is_available():
         raise SystemExit("GPU 가 없음")
     views = build_views(args, args.banks, D, S)
+    if args.hashes:
+        S.save_json(args.hashes, fingerprint(views, S))
+    if args.check_hashes:
+        bad, near = same_inputs(fingerprint(views, S), S.read_json(args.check_hashes))
+        if bad:
+            raise SystemExit(f"입력이 기준과 다름: {bad}")
+        print("입력이 기준과 같음" + (f" (마지막 자리만 다른 실수 배열: {near})" if near else " (모든 배열이 비트까지)"), flush=True)
     if args.prepare_only:
         return 0
     device, fail, t00 = torch.device(args.device), [], time.time()
-    todo = [(m, b, s) for m in MODELS if m in args.models for b in args.banks for s in args.seeds]      # 짧은 것부터 모든 은행
+    todo = [(m, b, s) for m in MODELS if m in args.models for b in args.banks for s in args.seeds if (b, str(s)) not in skip][part::parts]      # 짧은 것부터 모든 은행
+    if args.summary_only:
+        todo = []
     for i, (m, b, s) in enumerate(todo, 1):
         t = time.time()
         try:
@@ -381,7 +463,7 @@ def main(argv=None) -> int:
             own = updates_per_epoch({d: len(r) for d, r in data.train_by_day.items()}, args.batch)
             conf = {"schema": 1, "bank": b, "data_id": data.manifest["data_id"], "source": R.source_id(), "batch": args.batch, "fanout": args.fanout, "epochs": args.epochs,
                     "trees": args.trees, "k": args.k, "updates_per_epoch_own": own, "updates_per_epoch_pooled": pooled, "train": data.manifest["audit"],
-                    "pooled_train": {k: data.manifest["pooled_audit"][k] for k in ("train_banks", "train_views", "train_unique", "train_positive_unique")}}
+                    "pooled_train": {k: data.manifest["pooled_audit"][k] for k in ("train_banks", "train_views", "train_unique", "train_positive_unique")}, **({"study_arg": more} if more else {})}
             run = args.output / "runs" / f"A_{b}_{S.identity(conf)[:12]}"
             S.save_json(run / "config.json", conf)
             root, res = run / f"seed_{s}", []
@@ -401,16 +483,17 @@ def main(argv=None) -> int:
                 S.atomic(root / name / "results.csv", pl.DataFrame(r).write_csv)
                 c = next(x for x in r if x["split"] == "compare")
                 print(f"[{i}/{len(todo)}] {b} s{s} {name}: 9/7~8 AP {c['AP']:.4f} F1 {c['F1']:.3f} 하루 {args.k}건에 {c['found']}/{c['positives']} ({(time.time() - t) / 60:.1f}분)", flush=True)
-            files = sorted(args.output.glob("runs/A_*/seed_*/*/results.csv"))
-            total = pl.concat([pl.read_csv(f, schema_overrides={"bank": pl.String}) for f in files], how="vertical_relaxed").sort("split", "bank", "seed", "model")
-            S.atomic(args.output / "results_by_bank_and_seed.csv", total.write_csv)
+            merge_results(args.output, S)
         except Exception as e:                                  # 한 칸이 실패해도 다음 칸으로 간다
             traceback.print_exc()
             fail.append({"model": m, "bank": b, "seed": s, "error": f"{type(e).__name__}: {e}"})
-        S.save_json(args.output / "status.json", {"done": i, "of": len(todo), "last": [m, b, s], "failed": fail, "minutes": round((time.time() - t00) / 60, 1)})
+        S.save_json(args.output / f"status{args.tag}.json", {"done": i, "of": len(todo), "last": [m, b, s], "failed": fail, "minutes": round((time.time() - t00) / 60, 1)})
+    if args.summary_only:
+        merge_results(args.output, S)
     write_extra(views, args.output, args.pooled_runs, D, E, S)
     if args.pooled_results and (args.output / "results_by_bank_and_seed.csv").is_file():
-        print(compare(args.output, args.pooled_results, S), flush=True)
+        with pl.Config(tbl_rows=60, tbl_cols=12, tbl_width_chars=160, float_precision=4, tbl_hide_dataframe_shape=True, tbl_formatting="ASCII_MARKDOWN"):
+            print(compare(args.output, args.pooled_results, S), flush=True)
     print("SINGLE_BANK_DONE" if not fail else f"SINGLE_BANK_FAILED {json.dumps(fail, ensure_ascii=False)}", flush=True)
     return int(bool(fail))
 
