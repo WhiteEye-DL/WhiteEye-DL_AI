@@ -1,0 +1,36 @@
+# 12/14 오후 대기열 — 검증일보다 앞선 날만으로 적합한 012 입력에서 다시 실행.
+# --data 는 9/2~3 으로 환율 · 범주 목록을 적합한 폴더(build_fit_range.py). 검증일 9/4 · 9/5(--folds 3 4)에 쓴다.
+# 검증일 9/6(--folds 5)은 9/2~5 로 적합한 기존 폴더에 이미 문제가 없으므로 그 폴더를 --data 로 다시 준다(뒤에 준 값이 이긴다. 이 단계의 진행률은 0 으로 보임).
+steps:
+  - name: f1_e14b
+    script: run_lab.py
+    args: [--groups, split14, sens, --only, q0_old, q1_long, q2_noweek, q3_both, q4_new_week, s1_mlp, s1_gine, --folds, 3, 4]
+    runs: [q0_old, q1_long, q2_noweek, q3_both, q4_new_week, s1_mlp, s1_gine]
+  - name: f2_e04
+    script: run_lab.py
+    args: [--groups, graph_nw, e04, --only, w0_nbr, w2_minute, t_lgbm_day, t_mlp_day, t_nbr_day, t_nbr_minute, --folds, 3, 4]
+    runs: [w0_nbr, w2_minute, t_lgbm_day, t_mlp_day, t_nbr_day, t_nbr_minute]
+  - name: f2b_e04_0906
+    script: run_lab.py
+    args: [--groups, graph_nw, e04, --only, w0_nbr, w2_minute, t_lgbm_day, t_mlp_day, t_nbr_day, t_nbr_minute, --folds, 5, --data, /content/wk/wk1212_012A]
+    runs: [w0_nbr, w2_minute, t_lgbm_day, t_mlp_day, t_nbr_day, t_nbr_minute]
+  - name: f3_e13_min
+    script: run_lab_aug.py
+    args: [--methods, none, weighted, replicate, interpolate, gan2k, --folds, 3, 4]
+    runs: [aug_none, aug_weighted, aug_replicate, aug_interpolate, aug_gan2k]
+  - name: f4_e16
+    script: run_lab.py
+    args: [--groups, ref, shift, pna, --only, x7_tx_noweek, x8_gine_noweek, mlp_full, p0_pna, p1_pna_full, p2_pna_full_late, --folds, 3, 4]
+    runs: [x7_tx_noweek, x8_gine_noweek, mlp_full, p0_pna, p1_pna_full, p2_pna_full_late]
+  - name: f4b_e16_0906
+    script: run_lab.py
+    args: [--groups, ref, shift, pna, --only, x7_tx_noweek, x8_gine_noweek, mlp_full, p0_pna, p1_pna_full, p2_pna_full_late, --folds, 5, --data, /content/wk/wk1212_012A]
+    runs: [x7_tx_noweek, x8_gine_noweek, mlp_full, p0_pna, p1_pna_full, p2_pna_full_late]
+  - name: f5_e13_rest
+    script: run_lab_aug.py
+    args: [--methods, gauss, gan6k, real_neg, --folds, 3, 4]
+    runs: [aug_gauss, aug_gan6k, aug_real_neg]
+  - name: f5b_e13_rest_0906
+    script: run_lab_aug.py
+    args: [--methods, gauss, gan6k, real_neg, --folds, 5, --data, /content/wk/wk1212_012A]
+    runs: [aug_gauss, aug_gan6k, aug_real_neg]
