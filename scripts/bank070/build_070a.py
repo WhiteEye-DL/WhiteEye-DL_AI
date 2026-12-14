@@ -60,10 +60,7 @@ def main():
     ap.add_argument("--raw", type=Path, help="HI-Small_Trans.csv 가 있는 폴더")
     ap.add_argument("--bank", default="070", help="원본 은행 문자열(앞자리 0 포함)")
     ap.add_argument("--out", type=Path)
-    ap.add_argument("--fit-days", type=int, nargs=2, default=list(FIT_DAYS), metavar=("처음", "끝"),
-                    help="환율 · 범주 목록을 적합할 날(day 번호). 검증일을 여러 날로 나눌 때는 첫 검증일보다 앞선 날만 준다")
     a = ap.parse_args()
-    fit_days = tuple(a.fit_days)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     a.raw, a.out = a.raw or data_path("raw"), a.out or ROOT / f"outputs/wk1212_{a.bank}A"
@@ -77,7 +74,7 @@ def main():
     if not tx.height:
         sys.exit(f"은행 {a.bank!r} 거래가 없음 — 원본 문자열(앞자리 0 포함)인지 확인")
     print(f"거른 거래 {tx.height:,} ({time.time() - t0:.0f}s)", flush=True)
-    rates, vocab = B.fit_fx_all_banks(trans, fit_days), B.fit_vocab(tx, fit_days)
+    rates, vocab = B.fit_fx_all_banks(trans), B.fit_vocab(tx)
     nodes = B.build_nodes(tx, a.bank)
     if accs.exists():
         own = B.own_entity_types(accs, a.bank, nodes)
@@ -89,9 +86,9 @@ def main():
     feats = B.build_features(base, a.bank, own, tvoc)
     print(f"특성 {feats.width}열 ({time.time() - t0:.0f}s)", flush=True)
 
-    n_cross = int(tx.filter(pl.col("day").is_between(*fit_days) & (pl.col("payment_currency") != pl.col("receiving_currency"))).height)
+    n_cross = int(tx.filter(pl.col("day").is_between(*FIT_DAYS) & (pl.col("payment_currency") != pl.col("receiving_currency"))).height)
     g = B.feature_groups(feats.columns)
-    fit = feats.filter(pl.col("day").is_between(*fit_days))
+    fit = feats.filter(pl.col("day").is_between(*FIT_DAYS))
     allc = g["basic"] + g["hist"] + g["rel"] + g["mask"]
     sc = TrainOnlyScaler().fit(B.to_matrix(fit, allc))
     const = [c for c in allc if fit[c].n_unique() == 1]
@@ -117,7 +114,7 @@ def main():
         df.write_parquet(a.out / n)
     (a.out / "feature_groups.json").write_text(json.dumps(groups, ensure_ascii=False, indent=1), "utf-8")
     (a.out / "scaler_day1_4.json").write_text(json.dumps(
-        {"method": "sign(x)*log1p(|x|) → 중앙값 대체 → 표준화", "fit_days": list(fit_days), "n_fit_rows": fit.height,
+        {"method": "sign(x)*log1p(|x|) → 중앙값 대체 → 표준화", "fit_days": list(FIT_DAYS), "n_fit_rows": fit.height,
          "columns": allc, "median": sc.median_.tolist(), "mean": sc.mean_.tolist(), "std": sc.std_.tolist()},
         ensure_ascii=False, indent=1), "utf-8")
 
@@ -126,7 +123,7 @@ def main():
     cnt["daily"] = {int(d): [int(n), int(p)] for d, n, p in base.group_by("day").agg(
         pl.len(), pl.col("is_laundering").sum()).sort("day").rows()}
     raw_sha = {p.name: sha256_file(p) for p in (trans, accs) if p.exists()}
-    cfg = {"bank": a.bank, "days": [0, B.LAST_DAY], "fit_days": list(fit_days), "n_nodes_fixed": B.N_NODES_FIXED,
+    cfg = {"bank": a.bank, "days": [0, B.LAST_DAY], "fit_days": list(FIT_DAYS), "n_nodes_fixed": B.N_NODES_FIXED,
            "vocab": vocab, "fx": {r["currency"]: float(f"{r['usd_per_unit']:.8g}") for r in rates.to_dicts()}}
     code = {c: code_hash(c) for c in CODE}
     ver = f"HI-Small-{a.bank}A-wk1212-{sha256_obj({'raw': raw_sha, 'cfg': cfg, 'code': code})[:8]}"
@@ -135,14 +132,14 @@ def main():
            "created_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "not_official": "공식 전처리가 아닌 임시 검증용",
            "split": SEG, "split_version": "common_v1", "counts": cnt, "n_accounts": nodes.height,
            "n_own_accounts": int(nodes["is_own"].sum()), "fit_scope": {
-               "fit_days": list(fit_days), "category_vocab": f"{a.bank} 관여 거래", "scaler": f"{a.bank} 관여 거래",
+               "fit_days": list(FIT_DAYS), "category_vocab": f"{a.bank} 관여 거래", "scaler": f"{a.bank} 관여 거래",
                "fx": f"전체 은행 교차통화 거래의 통화별 상수 {rates.height}개({a.bank} 관여 교차통화 거래: 학습일 {n_cross}건)"},
            "fx_rates": rates.to_dicts(), "dedup": "하지 않음(공통 파이프라인과 같음)",
            "content_hash_no_amount": content_hash(feats, files["labels.parquet"]), "polars": pl.__version__,
            "raw_sha256": raw_sha, "code_sha256": code,
            "git": {"commit": git("rev-parse", "HEAD"), "branch": git("rev-parse", "--abbrev-ref", "HEAD"),
                    "dirty": bool(git("status", "--porcelain", "--untracked-files=no"))},
-           "command": f"PYTHONPATH=src python scripts/bank070/build_070a.py --bank {a.bank} --fit-days {fit_days[0]} {fit_days[1]}",
+           "command": f"PYTHONPATH=src python scripts/bank070/build_070a.py --bank {a.bank}",
            "files": {p.name: {"bytes": p.stat().st_size, "sha256": sha256_file(p)}
                      for p in sorted(a.out.iterdir()) if p.name != "manifest.json"}}
     (a.out / "manifest.json").write_text(json.dumps(man, ensure_ascii=False, indent=1), "utf-8")
