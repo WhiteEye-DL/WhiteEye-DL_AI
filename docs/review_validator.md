@@ -58,7 +58,7 @@ LLM 이 쓴 심사 의견에 틀린 금액 · 다른 거래의 숫자 · 없는 
 | `CRITERION_UNDETERMINED` | error | `met: null`(판단 불가) 기준을 해당한다고 씀 |
 | `CITATION_QUOTE_CUT_NEGATION` | **error** | 인용문이 원문의 부정어(아니 · 않 · 못 · 없) 바로 앞에서 끊김. 예) "누설하여서는 아니 된다" → "누설하여서는". 원문 연속 구간이라 `CITATION_QUOTE_MISMATCH` 는 안 나오지만 뜻이 뒤집히므로 error 로 둠 |
 | `CITATION_QUOTE_CUT_NUMBER` | error | 인용문이 숫자 표현 중간에서 시작 · 끝남. 예) "3천만원" → "천만원" |
-| `ATTR_MISMATCH` | error | (12/9 EV) 문장 속 결제 방식 · 통화(금액 뒤 낱말) · "N번 은행" 이 그 거래 값과 다름. 조사 없는 계좌 · "계좌가 보낸/받은" 은 `RELATION_MISMATCH`, refs 에 시각이 없으면 문장에 나온 거래 시각과 대조(`DATETIME_MISMATCH`) |
+| `ATTR_MISMATCH` | error | (12/9 EV) 문장 속 결제 방식 · 통화(금액 뒤 낱말) · "N번 은행"(「N 은행」 · 「N은행」도) 이 그 거래 값과 다름. 주어 거래가 없는 절의 은행 번호는 사례 계좌의 은행이거나 CaseFacts `view_bank`(은행 시야, 예: 070)면 통과 — 앞자리 0은 무시(`070` = `70`). 조사 없는 계좌 · "계좌가 보낸/받은" 은 `RELATION_MISMATCH`, refs 에 시각이 없으면 문장에 나온 거래 시각과 대조(`DATETIME_MISMATCH`) |
 | `WEAK_SUPPORT` | error | (12/9 EV) "여러 차례 · 반복" 인데 refs 거래 2건 미만 · 건수 값 2 미만, "평소보다 · 급증" 인데 기준선 refs 없음, "급증" 인데 기준 ④ 해당 아님 |
 | `CITATION_MISREAD` | error | (12/9 EV) 인용문은 원문과 같지만 `purpose` 해석이 어긋남: 조동사(하여야 한다 · 할 수 있다 · 아니 된다) ↔ 의무 · 재량 · 금지, 인용문에 없는 금액 · 기간, 이하 ↔ 이상. 주체 · 예외 · 요건 해석은 못 봄(`docs/validator_eval.md` §6 사람 채점) |
 | `CITATION_IDX_OUT_OF_RANGE` | error | (12/10) 추론 문장 `citation_idx`(D-I8 선택 필드)의 번호가 `citations` 범위(0 ~ 개수−1) 밖. 정수 배열이 아니면 `SCHEMA_TYPE`. 필드가 없으면 검사 안 함 |
