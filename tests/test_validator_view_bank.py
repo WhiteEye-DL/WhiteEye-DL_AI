@@ -85,3 +85,27 @@ def test_account_bank_without_beon(text, bad):
 def test_leading_zero_matches_account_bank():
     """070 시야 원본 은행 문자열은 '070', 계좌 앞자리는 '70'일 수 있다 — 같은 은행으로 본다"""
     assert run(c1("70"), missing_info=["070 은행에서 보이는 거래만으로 셌습니다."]).ok
+
+
+@pytest.mark.parametrize("view_bank,text", [
+    ("012", "0012 은행에서 보이는 거래만으로 셌습니다."),   # 원본에 012와 0012가 따로 있다
+    ("0012", "012 은행에서 보이는 거래만으로 셌습니다."),
+    ("070", "70 은행에서 보이는 거래만으로 셌습니다."),     # 원본 문자열 시야에서 0을 뺀 번호는 다른 은행
+])
+def test_raw_bank_ids_keep_leading_zero(view_bank, text):
+    r = run(c1(view_bank), missing_info=[text])
+    assert not r.ok and "ATTR_MISMATCH" in r.codes(), [i.to_dict() for i in r.issues]
+
+
+
+@pytest.mark.parametrize("written,known,same", [
+    ("070", "070", True),
+    ("70", "070", False),      # 원본 문자열 '070'과 '70'은 다른 은행으로 본다
+    ("0012", "012", False),    # HI-Small에 012와 0012가 따로 있다
+    ("070", "70", True),       # 정수로 바꾼 계좌 키 앞자리('70')에는 앞자리 0을 무시
+    ("0070", "70", True),
+    ("071", "70", False),
+])
+def test_same_bank_rule(written, known, same):
+    from whiteeye.review.validate import _same_bank
+    assert _same_bank(written, known) is same
