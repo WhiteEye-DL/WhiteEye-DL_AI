@@ -1,0 +1,20 @@
+{
+  "train_banks": 16254,
+  "train_views": 3233543,
+  "train_unique": 1651911,
+  "train_positive_unique": 1677,
+  "by_target": {
+    "001": {
+      "dev": 9001,
+      "compare": 18092
+    },
+    "012": {
+      "dev": 10596,
+      "compare": 20923
+    },
+    "070": {
+      "dev": 49726,
+      "compare": 99452
+    }
+  }
+}
