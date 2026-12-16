@@ -143,3 +143,26 @@ def test_never_overwrites(raw, tmp_path):
     with pytest.raises(SystemExit, match="덮어쓰지"):
         run(raw, o, "--demo-score", "amount")
     assert [p.name for p in o.iterdir()] == ["keep.txt"]
+
+
+def test_days_option_moves_score_day_and_keeps_history(raw, tmp_path):
+    run(raw, tmp_path / "o", "--demo-score", "amount", "--days", "2022-09-09")
+    t = pl.read_parquet(tmp_path / "o/transactions.parquet")
+    assert t["tx_id"].to_list() == [0, 3, 5, 6, 7, 9, 10]                 # 9/1부터 9/9까지, 9/9 뒤는 없음
+    s = pl.read_parquet(tmp_path / "o/scores.parquet")
+    assert s["tx_id"].to_list() == [10] and s["day"].to_list() == ["2022-09-09"] and s["rank_in_day"].to_list() == [1]
+
+
+def test_days_option_scores_must_cover_only_those_days(raw, tmp_path, capsys):
+    p = scores(tmp_path, (5, 6, 7, 9, 10))                                # 9/7 · 9/8 점수는 앞날이라 빼고 씀
+    run(raw, tmp_path / "o", "--scores", p, "--model-run-id", "x", "--model-name", "x", "--days", "2022-09-09")
+    assert pl.read_parquet(tmp_path / "o/scores.parquet")["tx_id"].to_list() == [10]
+    assert "9/9 앞의 070 거래 점수 4건은 빼고" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("days, word", [("9/9", "2022-09-09처럼"), ("2022-09-01", "사이여야"),
+                                        ("2022-09-19", "사이여야"), ("2022-09-09,2022-09-09", "겹칩니다")])
+def test_days_option_errors(raw, tmp_path, days, word):
+    with pytest.raises(SystemExit, match=word):
+        run(raw, tmp_path / "o", "--demo-score", "amount", "--days", days)
+    assert not (tmp_path / "o").exists()
