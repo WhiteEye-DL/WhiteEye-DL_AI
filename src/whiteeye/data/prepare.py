@@ -11,9 +11,13 @@ from .io import account_key
 from .split import find_day_split, last_full_day, split_labels
 
 CATS = ["payment_format", "payment_currency", "receiving_currency"]
+# 환율 · 범주 사전 적합 날짜(day 번호, 양 끝 포함). common_v1(D-B1) 학습일 9/2~5.
+# 옛 split=="train"(9/1~6)은 이력 전용일 9/1 과 내부 검증일 9/6 을 포함하므로 쓰지 않는다.
+FIT_DAYS = (1, 4)
 
 
-def build_base(trans_parquet: Path, accounts_parquet: Path, split_cfg: dict) -> tuple[pl.DataFrame, pl.DataFrame, dict]:
+def build_base(trans_parquet: Path, accounts_parquet: Path, split_cfg: dict,
+               fit_days: tuple[int, int] = FIT_DAYS) -> tuple[pl.DataFrame, pl.DataFrame, dict]:
     lf = pl.scan_parquet(trans_parquet)
     keys_lf = lambda b, a: account_key(pl.col(b), pl.col(a))  # noqa: E731
     # 노드 인덱스: 계좌 키 정렬 순(결정적). accounts.csv 속성 결합
@@ -47,13 +51,14 @@ def build_base(trans_parquet: Path, accounts_parquet: Path, split_cfg: dict) -> 
     i, j, err = find_day_split(counts[: lfd + 1], split_cfg["ratios"])
     tx = tx.with_columns(pl.Series("split", split_labels(tx["day"].to_numpy(), i, j, lfd)).cast(pl.Categorical))
 
-    # 환율: train 구간만 사용
-    rates = estimate_usd_rates(tx.filter(pl.col("split") == "train"))
+    # 환율: 적합 날짜(fit_days) 거래만 사용
+    fit = pl.col("day").is_between(fit_days[0], fit_days[1])
+    rates = estimate_usd_rates(tx.filter(fit))
     tx = add_usd_amounts(tx.lazy(), rates).collect()
-    # 범주 코드: train 에서 본 값 기준 사전(미관측 값은 -1)
+    # 범주 코드: 적합 날짜에서 본 값 기준 사전(미관측 값은 -1)
     meta_vocab = {}
     for c in CATS:
-        vocab = tx.filter(pl.col("split") == "train")[c].cast(pl.String).unique().sort().to_list()
+        vocab = tx.filter(fit)[c].cast(pl.String).unique().sort().to_list()
         mp = {v: i for i, v in enumerate(vocab)}
         tx = tx.with_columns(pl.col(c).cast(pl.String).replace_strict(mp, default=-1, return_dtype=pl.Int16)
                              .alias(f"{c}_code"))
@@ -68,6 +73,7 @@ def build_base(trans_parquet: Path, accounts_parquet: Path, split_cfg: dict) -> 
             pl.len().alias("n"), pl.col("is_laundering").sum().alias("pos"),
             pl.col("timestamp").min().cast(pl.String).alias("start"),
             pl.col("timestamp").max().cast(pl.String).alias("end")).sort("start").to_dicts(),
+        "fit_days": [int(fit_days[0]), int(fit_days[1])],  # fx_rates_train · category_vocab 의 적합 날짜
         "fx_rates_train": rates.to_dicts(),
         "fx_missing_rows": int(tx["amount_paid_usd"].null_count()),
         "category_vocab": meta_vocab,

@@ -97,20 +97,25 @@ def future_invariance(base: pl.LazyFrame, nodes: pl.DataFrame, env_dir: Path, ba
 
 
 def train_only_statistics(base: pl.LazyFrame, meta: dict) -> dict:
-    """환율 · 범주 사전이 Train 만으로 정해졌는지: Train 으로 다시 구한 값과 meta 의 값 비교."""
+    """환율 · 범주 사전이 적합 날짜만으로 정해졌는지: 그 날짜로 다시 구한 값과 meta 의 값 비교.
+    적합 날짜는 meta["fit_days"], 없으면(옛 meta) common_v1 학습일 FIT_DAYS(9/2~5)로 본다."""
+    from ..data.prepare import FIT_DAYS
     from .fx import estimate_usd_rates
-    tr = (base.filter(pl.col("split").cast(pl.String) == "train")
+    a, b = meta.get("fit_days", FIT_DAYS)
+    tr = (base.filter(pl.col("day").is_between(a, b))
           .select("payment_currency", "receiving_currency", "amount_paid", "amount_received", "payment_format").collect())
     r = estimate_usd_rates(tr)
     stored = {d["currency"]: d["usd_per_unit"] for d in meta["fx_rates_train"]}
     diff = {c: (v, stored.get(c)) for c, v in zip(r["currency"], r["usd_per_unit"])
             if stored.get(c) is None or not np.isclose(v, stored[c], rtol=1e-6)}
+    diff |= {c: (None, v) for c, v in stored.items() if c not in set(r["currency"])}  # 적합 날짜에 없는 통화
     vocab_ok = {}
     for c, v in meta.get("category_vocab", {}).items():
         vocab_ok[c] = sorted(tr[c].cast(pl.String).unique().to_list()) == v
     # 참고: 전체 기간으로 추정했다면 얼마나 달랐을지
     allr = estimate_usd_rates(base.select("payment_currency", "receiving_currency", "amount_paid", "amount_received"))
-    max_rel = float(np.max(np.abs(allr["usd_per_unit"].to_numpy() / r["usd_per_unit"].to_numpy() - 1)))
-    return {"fx_currencies": r.height, "fx_mismatch_vs_meta": diff, "vocab_train_only": vocab_ok,
+    j = allr.join(r, on="currency", suffix="_fit")  # 적합 날짜에 없던 통화는 비교에서 빠짐
+    max_rel = float(np.max(np.abs(j["usd_per_unit"].to_numpy() / j["usd_per_unit_fit"].to_numpy() - 1)))
+    return {"fit_days": [int(a), int(b)], "fx_currencies": r.height, "fx_mismatch_vs_meta": diff, "vocab_train_only": vocab_ok,
             "fx_rel_diff_if_full_period": max_rel,
             "ok": not diff and all(vocab_ok.values())}
