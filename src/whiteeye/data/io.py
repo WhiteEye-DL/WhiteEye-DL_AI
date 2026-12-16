@@ -39,14 +39,14 @@ def check_header(csv_path: Path) -> list[str]:
 def scan_trans(csv_path: Path) -> pl.LazyFrame:
     """원본 거래 CSV 를 표준 컬럼명으로 지연 로딩. tx_id = 원본 파일의 데이터 행 순번(0부터)."""
     check_header(csv_path)
-    lf = pl.scan_csv(
-        csv_path, has_header=False, skip_rows=1, new_columns=CANON_COLUMNS,
-        schema=SCHEMA,
-    )
+    # schema= 를 new_columns 와 같이 주면 polars 1.35(Colab 기본)에서 조용히 무시돼 은행 ID 가 정수로 읽힌다(앞자리 0 사라짐).
+    # 모두 문자열로 읽고 SCHEMA 대로 바꾼다.
+    lf = pl.scan_csv(csv_path, has_header=False, skip_rows=1, new_columns=CANON_COLUMNS, infer_schema=False)
     return (
         lf.with_row_index("tx_id")
         .with_columns(
             pl.col("timestamp").str.strptime(pl.Datetime("ms"), TS_FORMAT).alias("timestamp"),
+            *[pl.col(c).cast(t) for c, t in SCHEMA.items() if t != pl.String],
             # 은행 ID 는 원본이 '010' 처럼 0-padding 문자열. accounts.csv 는 '10' 형식 → 정수로 정규화
             pl.col("from_bank").cast(pl.Int64).alias("from_bank_id"),
             pl.col("to_bank").cast(pl.Int64).alias("to_bank_id"),
