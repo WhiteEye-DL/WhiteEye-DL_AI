@@ -1,0 +1,10 @@
+lightgbm==4.6.0
+matplotlib>=3.8,<4
+numpy>=1.26,<3
+polars==1.36.1
+psutil>=5.9,<8
+scikit-learn>=1.6,<2
+scipy>=1.11,<2
+torch-geometric==2.8.1
+torch>=2.14
+numba>=0.64

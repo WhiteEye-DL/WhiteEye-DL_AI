@@ -1,0 +1,3 @@
+# Preserve the input bytes used to check checkpoint compatibility.
+**/whiteeye_all_bank/*.py -text
+**/experiments/bank_detection/*.py -text whitespace=cr-at-eol,-blank-at-eof
