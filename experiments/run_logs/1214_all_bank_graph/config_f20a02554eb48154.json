@@ -1,0 +1,17 @@
+{
+  "device": "t4",
+  "batch": 512,
+  "fanout": [
+    12,
+    6
+  ],
+  "epochs": 4,
+  "trees": 300,
+  "gan_epochs": 24,
+  "head_epochs": 8,
+  "head_steps": 96,
+  "head_negatives": 80000,
+  "k": 500,
+  "data_id": "a960997238a03f2e",
+  "source": "c1c0209ec31e76e1268d135c0da90f8ea36312017e674375e161c9b754147826"
+}
