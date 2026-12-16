@@ -1,0 +1,23 @@
+{
+  "id": "faitruee/whiteeye-numenc-lightgbm",
+  "id_no": 152276098,
+  "title": "whiteeye-numenc-lightgbm",
+  "code_file": "whiteeye-numenc-lightgbm.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "keywords": [],
+  "dataset_sources": [
+    "ealtman2019/ibm-transactions-for-anti-money-laundering-aml",
+    "faitruee/whiteeye-curves-code",
+    "faitruee/whiteeye-gat-inputs"
+  ],
+  "kernel_sources": [],
+  "competition_sources": [],
+  "model_sources": [],
+  "docker_image": "gcr.io/kaggle-images/python@sha256:7de5e1496c568335455c8bb1f86f5c36f0591e87e92e9aa9f0eefcd07f227c66",
+  "machine_shape": "None"
+}
