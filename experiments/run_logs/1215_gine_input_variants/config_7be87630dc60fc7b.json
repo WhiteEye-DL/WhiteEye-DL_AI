@@ -1,0 +1,22 @@
+{
+  "device": "t4",
+  "batch": 512,
+  "fanout": [
+    12,
+    6
+  ],
+  "epochs": 12,
+  "patience": 3,
+  "trees": 600,
+  "gan_epochs": 24,
+  "head_epochs": 8,
+  "head_steps": 96,
+  "head_negatives": 80000,
+  "k": 500,
+  "extend_from": null,
+  "restart_from_epoch_one": false,
+  "record_train_ap": true,
+  "train_ap_size": 20000,
+  "data_id": "b2cc8e856a385b4f",
+  "source": "122d8b8770ec97534cc8fde99fe9ff9f7d5e29d5abe856a35557d0307ea5eaa8"
+}

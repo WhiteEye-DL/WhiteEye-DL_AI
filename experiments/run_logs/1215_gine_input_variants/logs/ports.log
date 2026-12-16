@@ -1,0 +1,53 @@
+cuda input audit {'train_banks': 16254, 'train_views': 3233543, 'train_unique': 1651911, 'train_positive_unique': 1677, 'by_target': {'001': {'dev': 9001, 'compare': 18092}, '012': {'dev': 10596, 'compare': 20923}, '070': {'dev': 49726, 'compare': 99452}}}
+gine epoch 1/12 validation AP=0.420661
+gine epoch 2/12 validation AP=0.505231
+gine epoch 3/12 validation AP=0.506113
+gine epoch 4/12 validation AP=0.513298
+gine epoch 5/12 validation AP=0.523165
+gine epoch 6/12 validation AP=0.507510
+gine epoch 7/12 validation AP=0.457940
+gine epoch 8/12 validation AP=0.468607
+shape: (3, 6)
+┌───────┬──────┬──────┬──────────┬──────────┬───────┐
+│ model ┆ seed ┆ bank ┆ AP       ┆ F1       ┆ found │
+│ ---   ┆ ---  ┆ ---  ┆ ---      ┆ ---      ┆ ---   │
+│ str   ┆ i64  ┆ str  ┆ f64      ┆ f64      ┆ i64   │
+╞═══════╪══════╪══════╪══════════╪══════════╪═══════╡
+│ gine  ┆ 42   ┆ 001  ┆ 0.484112 ┆ 0.461538 ┆ 22    │
+│ gine  ┆ 42   ┆ 012  ┆ 0.677929 ┆ 0.625    ┆ 28    │
+│ gine  ┆ 42   ┆ 070  ┆ 0.001325 ┆ 0.002609 ┆ 1     │
+└───────┴──────┴──────┴──────────┴──────────┴───────┘
+gine epoch 1/12 validation AP=0.487021
+gine epoch 2/12 validation AP=0.477848
+gine epoch 3/12 validation AP=0.528926
+gine epoch 4/12 validation AP=0.535879
+gine epoch 5/12 validation AP=0.427541
+gine epoch 6/12 validation AP=0.392817
+gine epoch 7/12 validation AP=0.518856
+shape: (3, 6)
+┌───────┬──────┬──────┬──────────┬──────────┬───────┐
+│ model ┆ seed ┆ bank ┆ AP       ┆ F1       ┆ found │
+│ ---   ┆ ---  ┆ ---  ┆ ---      ┆ ---      ┆ ---   │
+│ str   ┆ i64  ┆ str  ┆ f64      ┆ f64      ┆ i64   │
+╞═══════╪══════╪══════╪══════════╪══════════╪═══════╡
+│ gine  ┆ 43   ┆ 001  ┆ 0.524925 ┆ 0.451613 ┆ 22    │
+│ gine  ┆ 43   ┆ 012  ┆ 0.687809 ┆ 0.638298 ┆ 28    │
+│ gine  ┆ 43   ┆ 070  ┆ 0.001295 ┆ 0.00216  ┆ 1     │
+└───────┴──────┴──────┴──────────┴──────────┴───────┘
+gine epoch 1/12 validation AP=0.478026
+gine epoch 2/12 validation AP=0.493961
+gine epoch 3/12 validation AP=0.519440
+gine epoch 4/12 validation AP=0.516442
+gine epoch 5/12 validation AP=0.504871
+gine epoch 6/12 validation AP=0.499854
+shape: (3, 6)
+┌───────┬──────┬──────┬──────────┬──────────┬───────┐
+│ model ┆ seed ┆ bank ┆ AP       ┆ F1       ┆ found │
+│ ---   ┆ ---  ┆ ---  ┆ ---      ┆ ---      ┆ ---   │
+│ str   ┆ i64  ┆ str  ┆ f64      ┆ f64      ┆ i64   │
+╞═══════╪══════╪══════╪══════════╪══════════╪═══════╡
+│ gine  ┆ 44   ┆ 001  ┆ 0.556062 ┆ 0.516129 ┆ 21    │
+│ gine  ┆ 44   ┆ 012  ┆ 0.633188 ┆ 0.577778 ┆ 28    │
+│ gine  ┆ 44   ┆ 070  ┆ 0.001332 ┆ 0.002045 ┆ 3     │
+└───────┴──────┴──────┴──────────┴──────────┴───────┘
+Full results: /kaggle/working/results/results_ports/runs/7be87630dc60fc7b/results_by_bank_and_seed.csv

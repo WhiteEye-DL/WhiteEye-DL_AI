@@ -1,0 +1,95 @@
+cpu input audit {'train_banks': 16254, 'train_views': 3233543, 'train_unique': 1651911, 'train_positive_unique': 1677, 'by_target': {'001': {'dev': 9001, 'compare': 18092}, '012': {'dev': 10596, 'compare': 20923}, '070': {'dev': 49726, 'compare': 99452}}}
+LightGBM seed 42, 20 trees, validation AP=0.529893
+LightGBM seed 42, 40 trees, validation AP=0.540969
+LightGBM seed 42, 60 trees, validation AP=0.546385
+LightGBM seed 42, 80 trees, validation AP=0.551733
+LightGBM seed 42, 100 trees, validation AP=0.554334
+LightGBM seed 42, 120 trees, validation AP=0.557183
+LightGBM seed 42, 140 trees, validation AP=0.557946
+LightGBM seed 42, 160 trees, validation AP=0.558049
+LightGBM seed 42, 180 trees, validation AP=0.558630
+LightGBM seed 42, 200 trees, validation AP=0.560778
+LightGBM seed 42, 220 trees, validation AP=0.561314
+LightGBM seed 42, 240 trees, validation AP=0.563069
+LightGBM seed 42, 260 trees, validation AP=0.562975
+LightGBM seed 42, 280 trees, validation AP=0.566024
+LightGBM seed 42, 300 trees, validation AP=0.569045
+LightGBM seed 42, 320 trees, validation AP=0.571749
+LightGBM seed 42, 340 trees, validation AP=0.571713
+LightGBM seed 42, 360 trees, validation AP=0.571595
+LightGBM seed 42, 380 trees, validation AP=0.571823
+LightGBM seed 42, 400 trees, validation AP=0.571373
+LightGBM seed 42, 420 trees, validation AP=0.568832
+LightGBM seed 42, 440 trees, validation AP=0.569089
+LightGBM seed 42, 460 trees, validation AP=0.563793
+shape: (3, 6)
+┌──────────┬──────┬──────┬──────────┬──────────┬───────┐
+│ model    ┆ seed ┆ bank ┆ AP       ┆ F1       ┆ found │
+│ ---      ┆ ---  ┆ ---  ┆ ---      ┆ ---      ┆ ---   │
+│ str      ┆ i64  ┆ str  ┆ f64      ┆ f64      ┆ i64   │
+╞══════════╪══════╪══════╪══════════╪══════════╪═══════╡
+│ lightgbm ┆ 42   ┆ 001  ┆ 0.715971 ┆ 0.736842 ┆ 22    │
+│ lightgbm ┆ 42   ┆ 012  ┆ 0.739952 ┆ 0.708333 ┆ 27    │
+│ lightgbm ┆ 42   ┆ 070  ┆ 0.001317 ┆ 0.001769 ┆ 1     │
+└──────────┴──────┴──────┴──────────┴──────────┴───────┘
+LightGBM seed 43, 20 trees, validation AP=0.528423
+LightGBM seed 43, 40 trees, validation AP=0.543898
+LightGBM seed 43, 60 trees, validation AP=0.547178
+LightGBM seed 43, 80 trees, validation AP=0.552941
+LightGBM seed 43, 100 trees, validation AP=0.555013
+LightGBM seed 43, 120 trees, validation AP=0.557146
+LightGBM seed 43, 140 trees, validation AP=0.561549
+LightGBM seed 43, 160 trees, validation AP=0.561441
+LightGBM seed 43, 180 trees, validation AP=0.560979
+LightGBM seed 43, 200 trees, validation AP=0.561919
+LightGBM seed 43, 220 trees, validation AP=0.563489
+LightGBM seed 43, 240 trees, validation AP=0.565201
+LightGBM seed 43, 260 trees, validation AP=0.570730
+LightGBM seed 43, 280 trees, validation AP=0.570307
+LightGBM seed 43, 300 trees, validation AP=0.571175
+LightGBM seed 43, 320 trees, validation AP=0.571288
+LightGBM seed 43, 340 trees, validation AP=0.569669
+LightGBM seed 43, 360 trees, validation AP=0.568520
+LightGBM seed 43, 380 trees, validation AP=0.569241
+LightGBM seed 43, 400 trees, validation AP=0.568625
+shape: (3, 6)
+┌──────────┬──────┬──────┬──────────┬──────────┬───────┐
+│ model    ┆ seed ┆ bank ┆ AP       ┆ F1       ┆ found │
+│ ---      ┆ ---  ┆ ---  ┆ ---      ┆ ---      ┆ ---   │
+│ str      ┆ i64  ┆ str  ┆ f64      ┆ f64      ┆ i64   │
+╞══════════╪══════╪══════╪══════════╪══════════╪═══════╡
+│ lightgbm ┆ 43   ┆ 001  ┆ 0.720457 ┆ 0.684211 ┆ 22    │
+│ lightgbm ┆ 43   ┆ 012  ┆ 0.772539 ┆ 0.745098 ┆ 27    │
+│ lightgbm ┆ 43   ┆ 070  ┆ 0.001291 ┆ 0.002613 ┆ 1     │
+└──────────┴──────┴──────┴──────────┴──────────┴───────┘
+LightGBM seed 44, 20 trees, validation AP=0.519307
+LightGBM seed 44, 40 trees, validation AP=0.536922
+LightGBM seed 44, 60 trees, validation AP=0.542934
+LightGBM seed 44, 80 trees, validation AP=0.545658
+LightGBM seed 44, 100 trees, validation AP=0.547852
+LightGBM seed 44, 120 trees, validation AP=0.549696
+LightGBM seed 44, 140 trees, validation AP=0.551467
+LightGBM seed 44, 160 trees, validation AP=0.554707
+LightGBM seed 44, 180 trees, validation AP=0.556216
+LightGBM seed 44, 200 trees, validation AP=0.556076
+LightGBM seed 44, 220 trees, validation AP=0.557168
+LightGBM seed 44, 240 trees, validation AP=0.557421
+LightGBM seed 44, 260 trees, validation AP=0.563068
+LightGBM seed 44, 280 trees, validation AP=0.562214
+LightGBM seed 44, 300 trees, validation AP=0.562783
+LightGBM seed 44, 320 trees, validation AP=0.564178
+LightGBM seed 44, 340 trees, validation AP=0.564145
+LightGBM seed 44, 360 trees, validation AP=0.562630
+LightGBM seed 44, 380 trees, validation AP=0.562865
+LightGBM seed 44, 400 trees, validation AP=0.561838
+shape: (3, 6)
+┌──────────┬──────┬──────┬──────────┬──────────┬───────┐
+│ model    ┆ seed ┆ bank ┆ AP       ┆ F1       ┆ found │
+│ ---      ┆ ---  ┆ ---  ┆ ---      ┆ ---      ┆ ---   │
+│ str      ┆ i64  ┆ str  ┆ f64      ┆ f64      ┆ i64   │
+╞══════════╪══════╪══════╪══════════╪══════════╪═══════╡
+│ lightgbm ┆ 44   ┆ 001  ┆ 0.705921 ┆ 0.648649 ┆ 22    │
+│ lightgbm ┆ 44   ┆ 012  ┆ 0.752879 ┆ 0.654545 ┆ 27    │
+│ lightgbm ┆ 44   ┆ 070  ┆ 0.001267 ┆ 0.002697 ┆ 0     │
+└──────────┴──────┴──────┴──────────┴──────────┴───────┘
+Full results: /kaggle/working/results_lightgbm/runs/16a32882f2c3dcb9/results_by_bank_and_seed.csv
